@@ -3356,6 +3356,10 @@ function actualizarContadorOTRevision(cantidad) {
 // ACCIONES TEMPORALES
 // ==========================================
 
+function puedeEditarManoObra(cotizacion) {
+    return cotizacion?.estado === 'Pendiente' && cotizacion.estado_evaluacion === 'Propuesta enviada';
+}
+
 async function verCotizacion(id) {
 
     console.log(
@@ -3425,6 +3429,18 @@ async function verCotizacion(id) {
         ).textContent =
             cotizacion.estado;
 
+        const avisoEdicion = document.getElementById('avisoEdicionCotizacion');
+        if (avisoEdicion) {
+            if (puedeEditarManoObra(cotizacion)) {
+                avisoEdicion.hidden = true;
+                avisoEdicion.textContent = '';
+            } else {
+                avisoEdicion.textContent = cotizacion.estado === 'Aprobada'
+                    ? 'Esta cotización está aprobada. La mano de obra de diseño ya no se puede modificar.'
+                    : 'La mano de obra de diseño solo se puede modificar cuando la cotización está pendiente de aprobación.';
+                avisoEdicion.hidden = false;
+            }
+        }
 
         document.getElementById(
             'detalleCotizacionCliente'
@@ -3569,6 +3585,7 @@ async function verCotizacion(id) {
         ).textContent =
             cotizacion.estado_evaluacion || '—';
 
+        return cotizacion;
 
     } catch (error) {
 
@@ -3591,7 +3608,10 @@ async function verCotizacionAprobacion(id) {
 
     try {
 
-        await verCotizacion(id);
+        const cotizacion = await verCotizacion(id);
+        if (!puedeEditarManoObra(cotizacion)) {
+            return;
+        }
 
         const detalle =
             document.getElementById(
@@ -3782,6 +3802,9 @@ async function verCotizacionAprobacion(id) {
                             await respuesta.json();
 
                         if (!respuesta.ok) {
+                            if (respuesta.status === 409) {
+                                await verCotizacion(id);
+                            }
                             throw new Error(
                                 datos.error ||
                                 'No se pudo modificar la mano de obra'
