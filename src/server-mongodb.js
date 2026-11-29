@@ -10,6 +10,7 @@ const Tarifa = require('./models/Tarifa');
 const Cotizacion = require('./models/Cotizacion');
 const { guardarManoObraPendiente } = require('./mano-obra-cotizacion');
 const OrdenTrabajo = require('./models/OrdenTrabajo');
+const { resumenOTCotizador } = require('./resumen-ot-cotizador');
 const Contador = require('./models/Contador');
 const Diseno = require('./models/Diseno');
 const Archivo = require('./models/Archivo');
@@ -569,6 +570,15 @@ app.get('/api/dashboard',
         }
     }
 );
+
+app.get('/api/dashboard/cotizador', permitirRoles('cotizador'), async (req, res) => {
+    try {
+        res.json(await resumenOTCotizador(OrdenTrabajo));
+    } catch (error) {
+        console.error('Error obteniendo el resumen de órdenes:', error.message);
+        res.status(500).json({ error: 'No se pudo cargar el resumen de órdenes.' });
+    }
+});
 
 
 /*
