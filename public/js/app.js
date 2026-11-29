@@ -4093,6 +4093,8 @@ async function verOT(id) {
     const carga = ++cargaDetalleOT;
     const sigueAbierta = () => carga === cargaDetalleOT && sessionStorage.getItem('vistaActual') === 'detalle-ot';
     otActualId = null;
+    const campoArea = document.getElementById('detalleOTAreaResponsable');
+    campoArea.textContent = '—';
     document.getElementById('accionesEstadoOT').textContent = 'Cargando datos de la orden…';
     document.getElementById('listaArchivosOT').textContent = 'Cargando archivos…';
     document.getElementById('formAdjuntoOT').hidden = true;
@@ -4126,6 +4128,8 @@ async function verOT(id) {
 
         document.getElementById('detalleOTEstado')
             .textContent = ot.estado;
+
+        campoArea.textContent = ot.area_responsable ?? '—';
 
         document.getElementById('detalleOTPrioridad')
             .textContent = ot.prioridad;
