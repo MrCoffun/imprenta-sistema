@@ -18,7 +18,7 @@ const { limiteArchivoOT, rolesLecturaArchivosOT, validarArchivoOT, validarDatosD
 const mongoose = require('mongoose');
 const crearConfiguracionSesion = require('./configuracion-sesion');
 const { comprobarRequisitosAvance, validarMotivoDevolucion } = require('./requisitos-avance-ot');
-const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT } = require('./estados-ot');
+const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT, areaResponsableOT } = require('./estados-ot');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const path = require('path');
 
@@ -2570,7 +2570,7 @@ app.get('/api/ordenes-trabajo/:id',
 
         }
 
-        res.json(ot);
+        res.json({ ...ot, area_responsable: areaResponsableOT(ot.estado) });
 
     } catch (error) {
 

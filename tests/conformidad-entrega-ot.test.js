@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { estadosOT, estadosHistorialOT, permiteCambiarEstadoOT } = require('../src/estados-ot');
+const { estadosOT, estadosHistorialOT, permiteCambiarEstadoOT, areaResponsableOT } = require('../src/estados-ot');
 
 test('CU-09: Cotizador y Administrador registran la conformidad desde revisión', () => {
     for (const rol of ['cotizador', 'administrador']) {
@@ -39,4 +39,12 @@ test('una orden histórica conforme mantiene su acceso a la entrega', () => {
     assert.equal(permiteCambiarEstadoOT('diseñador', 'Finalizada conforme', 'Entregada'), false);
     assert.equal(permiteCambiarEstadoOT('cotizador', 'Finalizada conforme', 'En Diseño'), false);
     assert.equal(estadosOT.includes('Finalizada conforme'), false);
+});
+
+test('RF-13 y CU-11: cada estado muestra el área de la etapa actual', () => {
+    assert.deepEqual(estadosOT.map(areaResponsableOT), [
+        'Diseño', 'Diseño', 'Impresión', 'Revisión', 'Entrega', 'Sin área activa'
+    ]);
+    assert.equal(areaResponsableOT('Finalizada conforme'), 'Entrega');
+    assert.equal(areaResponsableOT('Estado desconocido'), 'No determinada');
 });
