@@ -8,6 +8,7 @@ const { normalizarRolOperativo, cambiarRolOperativo } = require('./roles-usuario
 const Cliente = require('./models/Cliente');
 const Tarifa = require('./models/Tarifa');
 const Cotizacion = require('./models/Cotizacion');
+const { guardarManoObraPendiente } = require('./mano-obra-cotizacion');
 const OrdenTrabajo = require('./models/OrdenTrabajo');
 const Contador = require('./models/Contador');
 const Diseno = require('./models/Diseno');
@@ -1173,24 +1174,14 @@ app.put('/api/cotizaciones/:id/propuesta-diseno',
                 });
             }
 
-            const total =
-                Number(cotizacion.costos.costo_produccion) +
-                manoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': manoObra,
-                        'costos.total': total,
-                        'costos.estado_evaluacion': 'Propuesta enviada',
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const total = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, manoObra, fechaHoraLima(), true
             );
+            if (total === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede enviar una propuesta de diseño para una cotización pendiente.'
+                });
+            }
 
             res.json({
                 mensaje:
@@ -1262,23 +1253,14 @@ app.patch('/api/cotizaciones/:id/modificar-mano-obra',
                 });
             }
 
-            const nuevoTotal =
-                Number(cotizacion.costos.costo_produccion) +
-                nuevaManoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': nuevaManoObra,
-                        'costos.total': nuevoTotal,
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const nuevoTotal = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, nuevaManoObra, fechaHoraLima()
             );
+            if (nuevoTotal === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede modificar la mano de obra cuando la cotización está pendiente de aprobación.'
+                });
+            }
 
             res.json({
                 mensaje:
