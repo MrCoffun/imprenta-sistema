@@ -205,6 +205,7 @@ const menuItems =
 
 const vistaDashboard =
     document.getElementById('view-dashboard');
+const vistaDashboardCotizador = document.getElementById('view-dashboard-cotizador');
 
 // Administración de cuentas: solo se habilita para el rol Administrador.
 const vistaUsuarios = document.getElementById('view-usuarios');
@@ -959,6 +960,7 @@ async function cargarPerfil(usuarioActual = null) {
 
         if (rolUsuario === 'cotizador') {
             const vistasPermitidas = [
+                'dashboard-cotizador',
                 'cotizaciones',
                 'clientes',
                 'ordenes'
@@ -1017,7 +1019,7 @@ function configurarMenuPorRol() {
     // (se identifican por data-view o por id)
     const botonesPorRol = {
         administrador: ['dashboard', 'usuarios', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
-        cotizador:     ['clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
+        cotizador:     ['dashboard-cotizador', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
         'diseñador':   ['cotizar-mano-obra', 'btnMenuOrdenes'],
         maquinista:    ['btnMenuOrdenes']
     };
@@ -1331,6 +1333,7 @@ document
 
 /* VISTA */
 function mostrarVista(vista) {
+    if (vista === 'dashboard-cotizador' && rolUsuario !== 'cotizador') return;
 
     sessionStorage.setItem(
         'vistaActual',
@@ -1348,6 +1351,7 @@ function mostrarVista(vista) {
 });
 
     vistaDashboard?.classList.add('view-hidden');
+    vistaDashboardCotizador.classList.add('view-hidden');
     vistaCotizaciones?.classList.add('view-hidden');
     vistaNuevaCotizacion?.classList.add('view-hidden');
     vistaDetalleCotizacion?.classList.add('view-hidden');
@@ -1381,6 +1385,13 @@ function mostrarVista(vista) {
 
         cargarDashboard();
 
+    }
+
+    if (vista === 'dashboard-cotizador') {
+        vistaDashboardCotizador.classList.remove('view-hidden');
+        pageTitle.textContent = 'Dashboard';
+        pageDescription.textContent = 'Indicadores de órdenes de trabajo · Solo lectura';
+        cargarResumenOTCotizador();
     }
 
     if (vista === 'cotizaciones') {
@@ -2071,6 +2082,28 @@ async function cargarOrdenesHistorial(pagina = 1) {
 // ==========================================
 // DASHBOARD
 // ==========================================
+
+async function cargarResumenOTCotizador() {
+    const estado = document.getElementById('estadoResumenOTCotizador');
+    const indicadores = document.getElementById('indicadoresOTCotizador');
+    indicadores.hidden = true;
+    estado.hidden = false;
+    estado.textContent = 'Cargando indicadores…';
+
+    try {
+        const respuesta = await fetchSeguro('/api/dashboard/cotizador');
+        if (!respuesta.ok) throw new Error('No se pudo cargar el resumen de órdenes.');
+        const datos = await respuesta.json();
+        const formato = new Intl.NumberFormat('es-PE');
+        document.getElementById('resumenCotizadorTotalOT').textContent = formato.format(datos.totalOT);
+        document.getElementById('resumenCotizadorPrioritarias').textContent = formato.format(datos.totalPrioritarias);
+        document.getElementById('resumenCotizadorRetrasadas').textContent = formato.format(datos.totalRetrasadas);
+        estado.hidden = true;
+        indicadores.hidden = false;
+    } catch (error) {
+        estado.textContent = 'No se pudo cargar el resumen de órdenes.';
+    }
+}
 
 async function cargarDashboard() {
 
