@@ -14,13 +14,48 @@ let cierreSesionEnCurso = false;
 
 console.log('🔎 Botón Nueva cotización:', btnNuevaCotizacion);
 
+// Solicitudes HTTP protegidas mediante token CSRF
+async function fetchSeguro(url, opciones = {}) {
+    const metodo = (opciones.method || 'GET').toUpperCase();
+
+    if (['GET', 'HEAD', 'OPTIONS'].includes(metodo)) {
+        return fetch(url, opciones);
+    }
+
+    const destino = new URL(url, window.location.href);
+
+    if (destino.origin !== window.location.origin) {
+        throw new Error('Destino de solicitud no permitido');
+    }
+
+    const respuestaToken = await fetch('/api/csrf-token', {
+        credentials: 'same-origin',
+        cache: 'no-store'
+    });
+
+    if (!respuestaToken.ok) {
+        throw new Error('No se pudo obtener el token de seguridad');
+    }
+
+    const { csrfToken } = await respuestaToken.json();
+
+    const cabeceras = new Headers(opciones.headers || {});
+    cabeceras.set('X-CSRF-Token', csrfToken);
+
+    return fetch(url, {
+        ...opciones,
+        credentials: 'same-origin',
+        headers: cabeceras
+    });
+}
+
 
 async function comprobarSesion() {
 
     try {
 
         const respuesta =
-            await fetch('/api/perfil');
+            await fetchSeguro('/api/perfil');
 
         if (!respuesta.ok) {
             throw new Error('No hay sesión');
@@ -78,7 +113,7 @@ formLogin?.addEventListener('submit', async (e) => {
     try {
 
         const respuesta =
-            await fetch('/api/login', {
+            await fetchSeguro('/api/login', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -135,7 +170,7 @@ btnCerrarSesion?.addEventListener('click', async () => {
         if (!confirmado) return;
 
         btnCerrarSesion.disabled = true;
-        const respuesta = await fetch('/api/logout', {
+        const respuesta = await fetchSeguro('/api/logout', {
             method: 'POST'
         });
 
@@ -170,13 +205,44 @@ const menuItems =
 
 const vistaDashboard =
     document.getElementById('view-dashboard');
+const vistaDashboardCotizador = document.getElementById('view-dashboard-cotizador');
 
 // Administración de cuentas: solo se habilita para el rol Administrador.
 const vistaUsuarios = document.getElementById('view-usuarios');
 const formNuevoUsuario = document.getElementById('formNuevoUsuario');
 const tablaUsuarios = document.getElementById('tablaUsuarios');
 const btnGuardarUsuario = document.getElementById('btnGuardarUsuario');
+const selectorRolUsuario = document.getElementById('nuevoUsuarioRol');
 let usuarioActualId = null;
+
+function mostrarRolUsuario(celda, usuario) {
+    const selector = selectorRolUsuario.cloneNode(true);
+    selector.removeAttribute('id');
+    selector.remove(0);
+    const rolActual = usuario.rol.toLowerCase();
+    selector.value = rolActual;
+    if (!selector.value) {
+        celda.textContent = usuario.rol;
+        return;
+    }
+
+    selector.name = 'rol';
+    selector.setAttribute('aria-label', `Rol de ${usuario.usuario}`);
+    const formulario = document.createElement('form');
+    formulario.className = 'form-rol-usuario';
+    formulario.dataset.id = usuario.id_usuario;
+    formulario.dataset.rolAnterior = rolActual;
+    const guardar = document.createElement('button');
+    guardar.type = 'submit';
+    guardar.className = 'primary-button';
+    guardar.textContent = 'Guardar rol';
+    guardar.hidden = true;
+    selector.addEventListener('change', () => {
+        guardar.hidden = selector.value === rolActual;
+    });
+    formulario.append(selector, guardar);
+    celda.append(formulario);
+}
 
 // Consultar y mostrar únicamente los datos de cuenta permitidos por el servidor.
 async function cargarUsuarios() {
@@ -184,7 +250,7 @@ async function cargarUsuarios() {
     tablaUsuarios.innerHTML = '<tr><td colspan="5">Cargando usuarios...</td></tr>';
 
     try {
-        const respuesta = await fetch('/api/usuarios');
+        const respuesta = await fetchSeguro('/api/usuarios');
         const datos = await respuesta.json();
 
         if (respuesta.status === 401) {
@@ -207,16 +273,10 @@ async function cargarUsuarios() {
             const cuentaActiva = usuario.estado === true;
             const fila = document.createElement('tr');
 
-            [
-                `${usuario.nombres} ${usuario.apellidos}`,
-                usuario.usuario,
-                usuario.rol,
-                cuentaActiva ? 'Activa' : 'Desactivada'
-            ].forEach(texto => {
-                const celda = document.createElement('td');
-                celda.textContent = texto;
-                fila.appendChild(celda);
-            });
+            fila.insertCell().textContent = `${usuario.nombres} ${usuario.apellidos}`;
+            fila.insertCell().textContent = usuario.usuario;
+            mostrarRolUsuario(fila.insertCell(), usuario);
+            fila.insertCell().textContent = cuentaActiva ? 'Activa' : 'Desactivada';
 
             const celdaAccion = document.createElement('td');
             const boton = document.createElement('button');
@@ -244,7 +304,7 @@ formNuevoUsuario?.addEventListener('submit', async evento => {
     btnGuardarUsuario.disabled = true;
 
     try {
-        const respuesta = await fetch('/api/usuarios', {
+        const respuesta = await fetchSeguro('/api/usuarios', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -281,6 +341,38 @@ formNuevoUsuario?.addEventListener('submit', async evento => {
     }
 });
 
+tablaUsuarios?.addEventListener('submit', async evento => {
+    evento.preventDefault();
+    const formulario = evento.target;
+    const boton = evento.submitter;
+    const { id, rolAnterior } = formulario.dataset;
+    const rol = formulario.elements.rol.value;
+    if (!boton || boton.disabled || rol === rolAnterior) return;
+
+    boton.disabled = true;
+    formulario.elements.rol.disabled = true;
+    try {
+        const respuesta = await fetchSeguro(`/api/usuarios/${encodeURIComponent(id)}/rol`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rolAnterior, rol })
+        });
+        const datos = await respuesta.json();
+        if (respuesta.status === 401) {
+            mostrarLogin();
+            return;
+        }
+        if (respuesta.status === 409 || respuesta.ok) await cargarUsuarios();
+        if (!respuesta.ok) throw new Error(datos.error || 'No se pudo cambiar el rol.');
+        mostrarNotificacion(datos.mensaje, { tipo: 'exito', titulo: 'Rol actualizado' });
+    } catch (error) {
+        mostrarNotificacion(error.message, { tipo: 'error', titulo: 'No se pudo cambiar el rol' });
+    } finally {
+        boton.disabled = false;
+        formulario.elements.rol.disabled = false;
+    }
+});
+
 tablaUsuarios?.addEventListener('click', async evento => {
     const boton = evento.target.closest('button[data-id]');
     if (!boton || boton.disabled) return;
@@ -303,7 +395,7 @@ tablaUsuarios?.addEventListener('click', async evento => {
         });
         if (!confirmado) return;
 
-        const respuesta = await fetch(
+        const respuesta = await fetchSeguro(
             `/api/usuarios/${encodeURIComponent(boton.dataset.id)}/estado`,
             {
                 method: 'PATCH',
@@ -428,6 +520,7 @@ const pageDescription =
 
 let rolUsuario = null;
 let otActualId = null;
+let cargaDetalleOT = 0;
 let vistaAnteriorOT = 'ordenes';
 let vistaAnteriorCotizacion = 'cotizaciones';
 
@@ -473,7 +566,7 @@ async function cargarTarifasCotizacion() {
     try {
 
         const respuesta =
-            await fetch('/api/tarifas');
+            await fetchSeguro('/api/tarifas');
 
         const tarifas =
             await respuesta.json();
@@ -821,7 +914,7 @@ async function cargarPerfil(usuarioActual = null) {
         let usuario = usuarioActual;
 
         if (!usuario) {
-            const respuesta = await fetch('/api/perfil');
+            const respuesta = await fetchSeguro('/api/perfil');
             const datos = await respuesta.json();
 
             if (!respuesta.ok) {
@@ -867,6 +960,7 @@ async function cargarPerfil(usuarioActual = null) {
 
         if (rolUsuario === 'cotizador') {
             const vistasPermitidas = [
+                'dashboard-cotizador',
                 'cotizaciones',
                 'clientes',
                 'ordenes'
@@ -925,7 +1019,7 @@ function configurarMenuPorRol() {
     // (se identifican por data-view o por id)
     const botonesPorRol = {
         administrador: ['dashboard', 'usuarios', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
-        cotizador:     ['clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
+        cotizador:     ['dashboard-cotizador', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
         'diseñador':   ['cotizar-mano-obra', 'btnMenuOrdenes'],
         maquinista:    ['btnMenuOrdenes']
     };
@@ -1239,6 +1333,7 @@ document
 
 /* VISTA */
 function mostrarVista(vista) {
+    if (vista === 'dashboard-cotizador' && rolUsuario !== 'cotizador') return;
 
     sessionStorage.setItem(
         'vistaActual',
@@ -1256,6 +1351,7 @@ function mostrarVista(vista) {
 });
 
     vistaDashboard?.classList.add('view-hidden');
+    vistaDashboardCotizador.classList.add('view-hidden');
     vistaCotizaciones?.classList.add('view-hidden');
     vistaNuevaCotizacion?.classList.add('view-hidden');
     vistaDetalleCotizacion?.classList.add('view-hidden');
@@ -1289,6 +1385,13 @@ function mostrarVista(vista) {
 
         cargarDashboard();
 
+    }
+
+    if (vista === 'dashboard-cotizador') {
+        vistaDashboardCotizador.classList.remove('view-hidden');
+        pageTitle.textContent = 'Dashboard';
+        pageDescription.textContent = 'Indicadores de órdenes de trabajo · Solo lectura';
+        cargarResumenOTCotizador();
     }
 
     if (vista === 'cotizaciones') {
@@ -1408,7 +1511,7 @@ function mostrarVista(vista) {
         'Historial de Órdenes de Trabajo';
 
     pageDescription.textContent =
-        'Órdenes de trabajo finalizadas';
+        'Órdenes de trabajo finalizadas y entregadas';
 
     cargarOrdenesHistorial();
 
@@ -1424,7 +1527,7 @@ function mostrarVista(vista) {
         'Historial de mis trabajos';
 
     pageDescription.textContent =
-        'Órdenes de trabajo finalizadas en las que has participado';
+        'Órdenes de trabajo finalizadas y entregadas en las que has participado';
 
     cargarHistorialDisenador();
 
@@ -1440,7 +1543,7 @@ function mostrarVista(vista) {
             'Historial de mis trabajos';
 
         pageDescription.textContent =
-            'Órdenes de trabajo finalizadas en las que has participado';
+            'Órdenes de trabajo finalizadas y entregadas en las que has participado';
 
         cargarHistorialMaquinista();
 
@@ -1557,7 +1660,7 @@ function mostrarVista(vista) {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/ordenes-trabajo/historial-disenador'
             );
 
@@ -1583,7 +1686,7 @@ function mostrarVista(vista) {
             tabla.innerHTML = `
                 <tr>
                     <td colspan="5">
-                        No tienes trabajos finalizados registrados.
+                        No tienes trabajos finalizados o entregados registrados.
                     </td>
                 </tr>
             `;
@@ -1669,7 +1772,7 @@ function mostrarVista(vista) {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/ordenes-trabajo/historial-maquinista'
             );
 
@@ -1693,7 +1796,7 @@ function mostrarVista(vista) {
             tabla.innerHTML = `
                 <tr>
                     <td colspan="5">
-                        No tienes trabajos finalizados registrados.
+                        No tienes trabajos finalizados o entregados registrados.
                     </td>
                 </tr>
             `;
@@ -1811,10 +1914,7 @@ async function cargarOrdenesHistorial(pagina = 1) {
             pagina
         );
 
-        parametros.set(
-            'estado',
-            'Finalizada'
-        );
+        parametros.set('historial', 'true');
 
         if (numeroCotizacion) {
 
@@ -1835,7 +1935,7 @@ async function cargarOrdenesHistorial(pagina = 1) {
         }
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 `/api/ordenes-trabajo?${parametros.toString()}`
             );
 
@@ -1858,8 +1958,8 @@ async function cargarOrdenesHistorial(pagina = 1) {
 
             tabla.innerHTML = `
                 <tr>
-                    <td colspan="6">
-                        No hay órdenes de trabajo finalizadas.
+                    <td colspan="7">
+                        No hay órdenes de trabajo finalizadas o entregadas.
                     </td>
                 </tr>
             `;
@@ -1983,12 +2083,34 @@ async function cargarOrdenesHistorial(pagina = 1) {
 // DASHBOARD
 // ==========================================
 
+async function cargarResumenOTCotizador() {
+    const estado = document.getElementById('estadoResumenOTCotizador');
+    const indicadores = document.getElementById('indicadoresOTCotizador');
+    indicadores.hidden = true;
+    estado.hidden = false;
+    estado.textContent = 'Cargando indicadores…';
+
+    try {
+        const respuesta = await fetchSeguro('/api/dashboard/cotizador');
+        if (!respuesta.ok) throw new Error('No se pudo cargar el resumen de órdenes.');
+        const datos = await respuesta.json();
+        const formato = new Intl.NumberFormat('es-PE');
+        document.getElementById('resumenCotizadorTotalOT').textContent = formato.format(datos.totalOT);
+        document.getElementById('resumenCotizadorPrioritarias').textContent = formato.format(datos.totalPrioritarias);
+        document.getElementById('resumenCotizadorRetrasadas').textContent = formato.format(datos.totalRetrasadas);
+        estado.hidden = true;
+        indicadores.hidden = false;
+    } catch (error) {
+        estado.textContent = 'No se pudo cargar el resumen de órdenes.';
+    }
+}
+
 async function cargarDashboard() {
 
     try {
 
         const respuesta =
-            await fetch('/api/dashboard');
+            await fetchSeguro('/api/dashboard');
 
         const datos =
             await respuesta.json();
@@ -2053,7 +2175,7 @@ async function cargarCotizaciones(pagina = 1) {
     try {
 
         const respuesta =
-            await fetch(`/api/cotizaciones?pagina=${pagina}`);
+            await fetchSeguro(`/api/cotizaciones?pagina=${pagina}`);
 
         const datos =
             await respuesta.json();
@@ -2324,7 +2446,7 @@ async function cargarCotizaciones(pagina = 1) {
      try {
 
          const respuesta =
-             await fetch(`/api/clientes?pagina=${pagina}`);
+             await fetchSeguro(`/api/clientes?pagina=${pagina}`);
 
          const datos =
              await respuesta.json();
@@ -2612,7 +2734,7 @@ formNuevoCliente?.addEventListener(
         try {
 
             const respuesta =
-                await fetch(
+                await fetchSeguro(
                     '/api/clientes',
                     {
                         method: 'POST',
@@ -2737,7 +2859,7 @@ async function cargarOrdenes(pagina = 1) {
         }
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 `/api/ordenes-trabajo?${parametros.toString()}`
             );
 
@@ -2999,7 +3121,7 @@ async function cargarOrdenesRevision(pagina = 1) {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 `/api/ordenes-trabajo?pagina=${pagina}&estado=En%20Revisión`
             );
 
@@ -3267,6 +3389,10 @@ function actualizarContadorOTRevision(cantidad) {
 // ACCIONES TEMPORALES
 // ==========================================
 
+function puedeEditarManoObra(cotizacion) {
+    return cotizacion?.estado === 'Pendiente' && cotizacion.estado_evaluacion === 'Propuesta enviada';
+}
+
 async function verCotizacion(id) {
 
     console.log(
@@ -3277,7 +3403,7 @@ async function verCotizacion(id) {
     try {
 
         const respuesta =
-            await fetch(`/api/cotizaciones/${id}`);
+            await fetchSeguro(`/api/cotizaciones/${id}`);
 
 
         const cotizacion =
@@ -3336,6 +3462,18 @@ async function verCotizacion(id) {
         ).textContent =
             cotizacion.estado;
 
+        const avisoEdicion = document.getElementById('avisoEdicionCotizacion');
+        if (avisoEdicion) {
+            if (puedeEditarManoObra(cotizacion)) {
+                avisoEdicion.hidden = true;
+                avisoEdicion.textContent = '';
+            } else {
+                avisoEdicion.textContent = cotizacion.estado === 'Aprobada'
+                    ? 'Esta cotización está aprobada. La mano de obra de diseño ya no se puede modificar.'
+                    : 'La mano de obra de diseño solo se puede modificar cuando la cotización está pendiente de aprobación.';
+                avisoEdicion.hidden = false;
+            }
+        }
 
         document.getElementById(
             'detalleCotizacionCliente'
@@ -3480,6 +3618,7 @@ async function verCotizacion(id) {
         ).textContent =
             cotizacion.estado_evaluacion || '—';
 
+        return cotizacion;
 
     } catch (error) {
 
@@ -3502,7 +3641,10 @@ async function verCotizacionAprobacion(id) {
 
     try {
 
-        await verCotizacion(id);
+        const cotizacion = await verCotizacion(id);
+        if (!puedeEditarManoObra(cotizacion)) {
+            return;
+        }
 
         const detalle =
             document.getElementById(
@@ -3673,7 +3815,7 @@ async function verCotizacionAprobacion(id) {
                     try {
 
                         const respuesta =
-                            await fetch(
+                            await fetchSeguro(
                                 `/api/cotizaciones/${id}/modificar-mano-obra`,
                                 {
                                     method: 'PATCH',
@@ -3693,6 +3835,9 @@ async function verCotizacionAprobacion(id) {
                             await respuesta.json();
 
                         if (!respuesta.ok) {
+                            if (respuesta.status === 409) {
+                                await verCotizacion(id);
+                            }
                             throw new Error(
                                 datos.error ||
                                 'No se pudo modificar la mano de obra'
@@ -3744,7 +3889,7 @@ async function aprobarCotizacion(id) {
 
     try {
 
-        const respuesta = await fetch(
+        const respuesta = await fetchSeguro(
             `/api/cotizaciones/${id}/aprobar`,
             {
                 method: 'PATCH'
@@ -3802,7 +3947,7 @@ async function rechazarCotizacion(id) {
 
     try {
 
-        const respuesta = await fetch(
+        const respuesta = await fetchSeguro(
             `/api/cotizaciones/${id}/rechazar`,
             {
                 method: 'PATCH'
@@ -3853,6 +3998,8 @@ async function rechazarCotizacion(id) {
 // ==========================================
 // CONFIGURAR DETALLE DE OT SEGÚN ROL Y ESTADO
 // ==========================================
+
+const rolesHistorialOT = ['administrador', 'cotizador', 'diseñador', 'maquinista'];
 
 function configurarDetalleOTPorRol(ot) {
 
@@ -3915,13 +4062,53 @@ function configurarDetalleOTPorRol(ot) {
     // ==========================================
 
     if (panelHistorial) {
+        panelHistorial.style.display = rolesHistorialOT.includes(rolUsuario) ? '' : 'none';
+    }
+}
 
-        if (rolUsuario === 'administrador') {
-            panelHistorial.style.display = '';
-        } else {
-            panelHistorial.style.display = 'none';
+async function cargarHistorialOT(ot, sigueAbierta) {
+    if (!rolesHistorialOT.includes(rolUsuario)) return;
+
+    const descripcion = document.getElementById('descripcionHistorialOT');
+    if (descripcion) descripcion.textContent = `Eventos registrados para la ${ot.codigo_ot}`;
+    const tabla = document.getElementById('tablaLogsOT');
+    const mostrarMensaje = mensaje => {
+        tabla.replaceChildren();
+        const celda = tabla.insertRow().insertCell();
+        celda.colSpan = 6;
+        celda.textContent = mensaje;
+    };
+
+    mostrarMensaje('Cargando historial…');
+    try {
+        const respuesta = await fetchSeguro(`/api/ordenes-trabajo/${ot.id_ot}/logs`);
+        if (!sigueAbierta()) return;
+        if (respuesta.status === 403) {
+            mostrarMensaje('No tienes permiso para consultar el historial de esta OT.');
+            return;
+        }
+        if (!respuesta.ok) throw new Error('Error al obtener el historial');
+
+        const { logs } = await respuesta.json();
+        if (!sigueAbierta()) return;
+        if (!logs.length) {
+            mostrarMensaje('No hay registros en el historial.');
+            return;
         }
 
+        tabla.replaceChildren(...logs.map(log => {
+            const fila = document.createElement('tr');
+            const columnas = [
+                log.fecha_hora || '', log.usuario || '', log.tipo_evento || '',
+                log.estado_anterior || '-', log.estado_nuevo || '-', log.detalle_evento || '-'
+            ];
+            for (const valor of columnas) {
+                fila.insertCell().textContent = valor;
+            }
+            return fila;
+        }));
+    } catch (error) {
+        if (sigueAbierta()) mostrarMensaje('No se pudo cargar el historial de la OT.');
     }
 }
 
@@ -3936,21 +4123,33 @@ async function verOT(id) {
     }
 
     // Oculta TODAS las vistas y muestra solo el detalle
+    const carga = ++cargaDetalleOT;
+    const sigueAbierta = () => carga === cargaDetalleOT && sessionStorage.getItem('vistaActual') === 'detalle-ot';
+    otActualId = null;
+    const campoArea = document.getElementById('detalleOTAreaResponsable');
+    campoArea.textContent = '—';
+    document.getElementById('accionesEstadoOT').textContent = 'Cargando datos de la orden…';
+    document.getElementById('listaArchivosOT').textContent = 'Cargando archivos…';
+    document.getElementById('formAdjuntoOT').hidden = true;
+    document.getElementById('formAdjuntoOT').reset();
+    document.getElementById('formDisenoOT').reset();
+    for (const panel of ['detalleOTDiseno', 'detalleOTImpresion', 'tablaLogsOT']) {
+        document.getElementById(panel)?.replaceChildren();
+    }
+    configurarDetalleOTPorRol({});
     mostrarVista('detalle-ot');
-
     try {
 
         const respuestaOT = 
-            await fetch(`/api/ordenes-trabajo/${id}`
+            await fetchSeguro(`/api/ordenes-trabajo/${id}`
             );
         if (!respuestaOT.ok) throw new Error('OT no encontrada');
         const ot = await respuestaOT.json();
 
-        otActualId = ot.id_ot;   // ← guardamos la OT abierta
-
-        const respuestaCotizacion = await fetch(`/api/cotizaciones/${ot.id_cotizacion}`);
+        const respuestaCotizacion = await fetchSeguro(`/api/cotizaciones/${ot.id_cotizacion}`);
         if (!respuestaCotizacion.ok) throw new Error('Error al obtener la cotización');
         const cotizacion = await respuestaCotizacion.json();
+        if (!sigueAbierta()) return;
 
 
         // ==========================================
@@ -3963,6 +4162,8 @@ async function verOT(id) {
         document.getElementById('detalleOTEstado')
             .textContent = ot.estado;
 
+        campoArea.textContent = ot.area_responsable ?? '—';
+
         document.getElementById('detalleOTPrioridad')
             .textContent = ot.prioridad;
 
@@ -3972,7 +4173,6 @@ async function verOT(id) {
         document.getElementById('detalleOTHora')
             .textContent = ot.hora_requerida;
 
-            mostrarAccionesEstado(ot);
 
 
         // ==========================================
@@ -4029,7 +4229,7 @@ async function verOT(id) {
         // ==========================================
 
         const respuestaDisenos =
-            await fetch(
+            await fetchSeguro(
                 `/api/ordenes-trabajo/${id}/disenos`
             );
 
@@ -4042,54 +4242,44 @@ async function verOT(id) {
 
         const disenos =
             respuestaDisenosData.diseños || [];
-            await cargarDisenosParaImpresion(id);
+        if (!sigueAbierta()) return;
+        cargarDisenosParaImpresion(disenos);
 
         const contenedorDiseno =
             document.getElementById('detalleOTDiseno');
 
 
         if (disenos.length === 0) {
-
-            contenedorDiseno.innerHTML =
-                '<p>No hay diseños registrados para esta OT.</p>';
-
+            contenedorDiseno.textContent = 'No hay diseños registrados para esta OT.';
         } else {
-
-            contenedorDiseno.innerHTML =
-                disenos.map(diseno => `
-
-                    <div class="status-item">
-
-                        <div>
-
-                            <strong>
-                                ${diseno.nombre_diseño}
-                            </strong>
-
-                            <small>
-                                Archivo:
-                                ${diseno.archivo_diseño}
-                            </small>
-
-                            <small>
-                                ${diseno.descripcion || 'Sin descripción'}
-                            </small>
-
-                        </div>
-
-                    </div>
-
-                `).join('');
-
+            contenedorDiseno.replaceChildren(...disenos.map(diseno => {
+                const fila = document.createElement('div');
+                fila.className = 'status-item';
+                const detalle = document.createElement('div');
+                const nombre = document.createElement('strong');
+                const archivo = document.createElement('small');
+                const descripcion = document.createElement('small');
+                nombre.textContent = diseno.nombre_diseño;
+                archivo.textContent = 'Archivo: ' + diseno.archivo_diseño;
+                descripcion.textContent = diseno.descripcion || 'Sin descripción';
+                detalle.append(nombre, archivo, descripcion);
+                fila.appendChild(detalle);
+                if (diseno.id_archivo && ['cotizador', 'diseñador', 'maquinista'].includes(rolUsuario)) {
+                    const enlace = enlaceDescargaOT(id, diseno.id_archivo, diseno.archivo_diseño);
+                    enlace.textContent = 'Descargar diseño';
+                    enlace.setAttribute('aria-label', 'Descargar diseño ' + diseno.nombre_diseño);
+                    fila.appendChild(enlace);
+                }
+                return fila;
+            }));
         }
-
 
         // ==========================================
         // CARGAR IMPRESIONES
         // ==========================================
 
         const respuestaImpresiones =
-            await fetch(
+            await fetchSeguro(
                 `/api/ordenes-trabajo/${id}/impresiones`
             );
 
@@ -4099,6 +4289,7 @@ async function verOT(id) {
 
         const respuestaImpresionesData =
             await respuestaImpresiones.json();
+        if (!sigueAbierta()) return;
 
         const impresiones =
             respuestaImpresionesData.impresiones || [];
@@ -4151,67 +4342,15 @@ async function verOT(id) {
 // CONFIGURAR VISTA SEGÚN ROL
 // ==========================================
 
-configurarDetalleOTPorRol(ot);      
+configurarDetalleOTPorRol(ot);
 
 
-// ==========================================
-// HISTORIAL / LOGS
-// Solo visible para Administrador
-// ==========================================
-
-const tablaLogs =
-    document.getElementById('tablaLogsOT');
-
-if (rolUsuario === 'administrador') {
-
-    const respuestaLogs =
-        await fetch(`/api/ordenes-trabajo/${id}/logs`);
-
-    if (!respuestaLogs.ok) {
-        throw new Error('Error al obtener historial');
-    }
-
-    const datosLogs =
-        await respuestaLogs.json();
-
-    const logs =
-        datosLogs.logs || [];
-
-    if (!logs.length) {
-
-        tablaLogs.innerHTML = `
-            <tr>
-                <td colspan="6">
-                    No hay registros en el historial.
-                </td>
-            </tr>
-        `;
-
-    } else {
-
-        tablaLogs.innerHTML =
-            logs.map(log => `
-                <tr>
-                    <td>${log.fecha_hora || ''}</td>
-                    <td>${log.usuario || ''}</td>
-                    <td>${log.tipo_evento || ''}</td>
-                    <td>${log.estado_anterior || '-'}</td>
-                    <td>${log.estado_nuevo || '-'}</td>
-                    <td>${log.detalle_evento || '-'}</td>
-                </tr>
-            `).join('');
-    }
-
-} else {
-
-    // El Cotizador, Diseñador y Maquinista
-    // no consultan ni visualizan los logs.
-    if (tablaLogs) {
-        tablaLogs.innerHTML = '';
-    }
-}
+otActualId = ot.id_ot;
+mostrarAccionesEstado(ot);
+await Promise.all([cargarArchivosOT(ot, sigueAbierta), cargarHistorialOT(ot, sigueAbierta)]);
 
 } catch (error) {
+    if (!sigueAbierta()) return;
 
     console.error(
         '❌ Error cargando detalle de OT:',
@@ -4244,31 +4383,26 @@ function mostrarAccionesEstado(ot) {
 
 
     // ==========================================
-    // OT FINALIZADA
+    // CONFORMIDAD Y ENTREGA
     // ==========================================
 
-    if (ot.estado === 'Finalizada') {
-
-        contenedor.innerHTML = `
-            <div class="status-item">
-
-                <div>
-
-                    <strong>🔒 OT Finalizada</strong>
-
-                    <small>
-                        Esta orden de trabajo ya fue cerrada
-                        y no admite nuevos cambios de estado.
-                    </small>
-
-                </div>
-
-            </div>
-        `;
-
+    if (['Finalizada', 'Finalizada conforme'].includes(ot.estado)) {
+        contenedor.innerHTML = '<p>Trabajo conforme. La entrega está pendiente de registro.</p>';
+        if (['administrador', 'cotizador'].includes(rolUsuario)) {
+            const botonEntrega = document.createElement('button');
+            botonEntrega.type = 'button';
+            botonEntrega.className = 'primary-button';
+            botonEntrega.textContent = 'Registrar entrega';
+            botonEntrega.addEventListener('click', () => cambiarEstadoOT(ot.id_ot, 'Entregada'));
+            contenedor.appendChild(botonEntrega);
+        }
         return;
     }
 
+    if (ot.estado === 'Entregada') {
+        contenedor.textContent = 'La entrega al cliente quedó registrada.';
+        return;
+    }
 
     // ==========================================
     // ADMINISTRADOR
@@ -4332,7 +4466,7 @@ function mostrarAccionesEstado(ot) {
 
                     <button
                         class="secondary-button"
-                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Diseño')">
+                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Diseño', true)">
 
                         Corregir diseño
 
@@ -4341,7 +4475,7 @@ function mostrarAccionesEstado(ot) {
 
                     <button
                         class="secondary-button"
-                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Impresión')">
+                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Impresión', true)">
 
                         Corregir impresión
 
@@ -4352,7 +4486,7 @@ function mostrarAccionesEstado(ot) {
                         class="primary-button"
                         onclick="cambiarEstadoOT(${ot.id_ot}, 'Finalizada')">
 
-                        Finalizar OT
+                        Registrar conformidad
 
                     </button>
 
@@ -4441,7 +4575,7 @@ function mostrarAccionesEstado(ot) {
 
                     <button
                         class="secondary-button"
-                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Diseño')">
+                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Diseño', true)">
 
                         Corregir diseño
 
@@ -4450,7 +4584,7 @@ function mostrarAccionesEstado(ot) {
 
                     <button
                         class="secondary-button"
-                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Impresión')">
+                        onclick="cambiarEstadoOT(${ot.id_ot}, 'En Impresión', true)">
 
                         Corregir impresión
 
@@ -4461,7 +4595,7 @@ function mostrarAccionesEstado(ot) {
                         class="primary-button"
                         onclick="cambiarEstadoOT(${ot.id_ot}, 'Finalizada')">
 
-                        Finalizar OT
+                        Registrar conformidad
 
                     </button>
 
@@ -4491,23 +4625,36 @@ function mostrarAccionesEstado(ot) {
 // CAMBIAR ESTADO DE OT
 // ==========================================
 
-async function cambiarEstadoOT(idOT, nuevoEstado) {
+async function cambiarEstadoOT(idOT, nuevoEstado, esDevolucion = false) {
+    let mensaje = '¿Confirmas cambiar la OT al estado «' + nuevoEstado + '»?';
+    let opciones = { titulo: 'Cambiar estado de la OT', textoConfirmar: 'Sí, cambiar estado' };
 
-    const confirmar = await confirmarAccion(
-        `¿Confirmas cambiar la OT al estado "${nuevoEstado}"?`,
-        { titulo: 'Cambiar estado de la OT', textoConfirmar: 'Sí, cambiar estado' }
-    );
+    if (esDevolucion) {
+        mensaje = 'La orden volverá al estado «' + nuevoEstado + '». Registra la inconsistencia que debe corregirse.';
+        opciones = { titulo: 'Devolver orden de trabajo', textoConfirmar: 'Confirmar devolución', pedirMotivo: true };
+    } else if (nuevoEstado === 'Finalizada') {
+        mensaje = 'Confirma que revisaste el trabajo y quedó conforme. La OT quedará Finalizada y lista para su entrega.';
+        opciones = { titulo: 'Registrar conformidad', textoConfirmar: 'Confirmar conformidad' };
+    } else if (nuevoEstado === 'Entregada') {
+        mensaje = 'Confirma que entregaste el trabajo al cliente. La OT quedará Entregada.';
+        opciones = { titulo: 'Registrar entrega', textoConfirmar: 'Confirmar entrega' };
+    }
 
-    if (!confirmar) {
+    const confirmacion = await confirmarAccion(mensaje, opciones);
+
+    if (confirmacion === false) {
         return;
     }
+
+    const cambio = { estado_nuevo: nuevoEstado };
+    if (esDevolucion) cambio.motivo = confirmacion;
 
     try {
 
         console.log('🔎 ID OT:', idOT);
         console.log('🔎 Nuevo estado:', nuevoEstado);
 
-        const respuesta = await fetch(
+        const respuesta = await fetchSeguro(
             `/api/ordenes-trabajo/${idOT}/estado`,
             {
                 method: 'PATCH',
@@ -4516,9 +4663,7 @@ async function cambiarEstadoOT(idOT, nuevoEstado) {
                     'Content-Type': 'application/json'
                 },
 
-                body: JSON.stringify({
-                    estado_nuevo: nuevoEstado
-                })
+                body: JSON.stringify(cambio)
             }
         );
 
@@ -4539,11 +4684,15 @@ async function cambiarEstadoOT(idOT, nuevoEstado) {
 
 
         // ==========================================
-        // SI ESTÁBAMOS EN "EN REVISIÓN"
+        // DEVOLUCIONES Y CAMBIOS QUE VUELVEN AL LISTADO
         // ==========================================
 
+        if (nuevoEstado === 'Finalizada' || nuevoEstado === 'Entregada') {
+            await verOT(idOT);
+            return;
+        }
+
         if (
-            nuevoEstado === 'Finalizada' ||
             nuevoEstado === 'En Diseño' ||
             nuevoEstado === 'En Impresión'
         ) {
@@ -4584,87 +4733,100 @@ async function cambiarEstadoOT(idOT, nuevoEstado) {
 // REGISTRAR DISEÑO EN UNA OT
 // ==========================================
 
-document
-    .getElementById('formDisenoOT')
-    ?.addEventListener('submit', async function (event) {
+function enlaceDescargaOT(idOT, idArchivo, nombre) {
+    const enlace = document.createElement('a');
+    enlace.className = 'secondary-button';
+    enlace.href = '/api/ordenes-trabajo/' + idOT + '/archivos/' + idArchivo;
+    enlace.download = nombre;
+    enlace.textContent = 'Descargar';
+    enlace.setAttribute('aria-label', 'Descargar ' + nombre);
+    return enlace;
+}
 
-        console.log('🟣 SUBMIT DISEÑO EJECUTADO');
-
-        event.preventDefault();
-
-        try {
-
-    if (!otActualId) {
-        throw new Error(
-            'No hay una OT abierta'
-        );
+async function cargarArchivosOT(ot, sigueAbierta) {
+    const lista = document.getElementById('listaArchivosOT');
+    const form = document.getElementById('formAdjuntoOT');
+    if (!['cotizador', 'diseñador', 'maquinista'].includes(rolUsuario)) {
+        lista.textContent = 'Este rol no tiene permiso para gestionar ni descargar los archivos de la OT.';
+        return;
     }
 
-            const nombreDiseno =
-                document.getElementById('nombreDiseno').value.trim();
+    try {
+        const respuesta = await fetchSeguro('/api/ordenes-trabajo/' + ot.id_ot + '/archivos');
+        const datos = await respuesta.json();
+        if (!sigueAbierta()) return;
+        if (!respuesta.ok) throw new Error(datos.error || 'No se pudieron consultar los archivos.');
 
-            const archivoDiseno =
-                document.getElementById('archivoDiseno').value.trim();
-
-            const descripcionDiseno =
-                document.getElementById('descripcionDiseno').value.trim();
-
-            const respuesta =
-                await fetch(`/api/ordenes-trabajo/${otActualId}/diseno`,
-                    {
-                        method: 'POST',
-
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-
-                        body: JSON.stringify({
-                            nombre_diseño: nombreDiseno,
-                            descripcion: descripcionDiseno,
-                            archivo_diseño: archivoDiseno,
-                        })
-                    }
-                );
-
-            const datos =
-                await respuesta.json();
-
-            if (!respuesta.ok) {
-                throw new Error(
-                    datos.error ||
-                    'No se pudo registrar el diseño'
-                );
+        lista.replaceChildren();
+        for (const archivo of datos.archivos) {
+            const fila = document.createElement('div');
+            fila.className = 'status-item';
+            const info = document.createElement('div');
+            const nombre = document.createElement('strong');
+            nombre.textContent = archivo.nombre_archivo;
+            const meta = document.createElement('small');
+            const clase = archivo.categoria === 'diseno' ? 'Diseño final' : 'Referencia';
+            meta.textContent = archivo.disponible
+                ? [clase, new Intl.NumberFormat('es-PE').format(archivo.tamano_bytes) + ' bytes', archivo.fecha_carga].join(' · ')
+                : 'Referencia histórica sin archivo disponible.';
+            info.append(nombre, meta);
+            fila.appendChild(info);
+            if (archivo.disponible) {
+                fila.appendChild(enlaceDescargaOT(ot.id_ot, archivo.id_archivo, archivo.nombre_archivo));
             }
-
-            mostrarNotificacion('Diseño registrado correctamente.', {
-                tipo: 'exito',
-                titulo: 'Diseño registrado'
-            });
-
-            // Limpiar formulario
-            document
-                .getElementById('formDisenoOT')
-                .reset();
-
-            // Recargar detalle completo
-            await verOT(otActualId);
-
-        } catch (error) {
-
-            console.error(
-                '❌ Error registrando diseño:',
-                error
-            );
-
-            mostrarNotificacion(error.message || 'No se pudo registrar el diseño.', {
-                tipo: 'error',
-                titulo: 'No se pudo registrar el diseño'
-            });
-
+            lista.appendChild(fila);
         }
+        if (!datos.archivos.length) lista.textContent = 'Esta OT aún no tiene archivos adjuntos.';
+        form.hidden = rolUsuario !== 'cotizador' || ['Finalizada', 'Finalizada conforme', 'Entregada'].includes(ot.estado);
+    } catch (error) {
+        if (sigueAbierta()) lista.textContent = error.message;
+    }
+}
 
+async function enviarArchivoOT(event, archivo, recurso, opciones = {}) {
+    event.preventDefault();
+    const id = otActualId;
+    if (!id || !archivo) return;
+    const carga = cargaDetalleOT;
+    const boton = event.submitter;
+    if (boton) boton.disabled = true;
+    try {
+        const respuesta = await fetchSeguro('/api/ordenes-trabajo/' + id + '/' + recurso, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/octet-stream',
+                'X-File-Name': encodeURIComponent(archivo.name),
+                ...opciones.cabeceras
+            },
+            body: archivo
+        });
+        const tipo = respuesta.headers.get('Content-Type') || '';
+        const datos = tipo.includes('application/json') ? await respuesta.json() : {};
+        if (!respuesta.ok) throw new Error(datos.error || 'No se pudo cargar el archivo.');
+        if (carga === cargaDetalleOT && sessionStorage.getItem('vistaActual') === 'detalle-ot') {
+            await verOT(id);
+        }
+        mostrarNotificacion(datos.mensaje || 'Archivo guardado.', { tipo: 'exito', titulo: opciones.titulo || 'Archivo adjuntado' });
+    } catch (error) {
+        mostrarNotificacion(error.message, { tipo: 'error', titulo: 'No se pudo cargar el archivo' });
+    } finally {
+        if (boton) boton.disabled = false;
+    }
+}
+
+document.getElementById('formAdjuntoOT').addEventListener('submit', event => {
+    return enviarArchivoOT(event, document.getElementById('archivoReferenciaOT').files[0], 'archivos');
+});
+
+document.getElementById('formDisenoOT').addEventListener('submit', event => {
+    return enviarArchivoOT(event, document.getElementById('archivoDiseno').files[0], 'diseno', {
+        titulo: 'Diseño registrado',
+        cabeceras: {
+            'X-Design-Name': encodeURIComponent(document.getElementById('nombreDiseno').value.trim()),
+            'X-Design-Description': encodeURIComponent(document.getElementById('descripcionDiseno').value.trim())
+        }
     });
-
+});
 
 // ==========================================
 // REGISTRAR IMPRESIÓN EN UNA OT
@@ -4718,7 +4880,7 @@ document
             }
 
             const respuesta =
-                await fetch(
+                await fetchSeguro(
                     `/api/ordenes-trabajo/${otActualId}/impresion`,
                     {
                         method: 'POST',
@@ -4780,67 +4942,15 @@ document
 // CARGAR DISEÑOS EN SELECT DE IMPRESIÓN
 // ==========================================
 
-async function cargarDisenosParaImpresion(idOT) {
+function cargarDisenosParaImpresion(disenos) {
+    const selector = document.getElementById('disenoImpresion');
+    if (!selector) return;
 
-    const selector =
-        document.getElementById('disenoImpresion');
-
-    if (!selector) {
-        return;
+    selector.replaceChildren(new Option('Seleccionar diseño', ''));
+    for (const diseno of disenos) {
+        const etiqueta = diseno.nombre_diseño + ' — ' + diseno.archivo_diseño;
+        selector.appendChild(new Option(etiqueta, diseno.id_diseño));
     }
-
-    try {
-
-        const respuesta =
-            await fetch(
-                `/api/ordenes-trabajo/${idOT}/disenos`
-            );
-
-        if (!respuesta.ok) {
-            throw new Error('No se pudieron obtener los diseños');
-        }
-
-        const datos =
-            await respuesta.json();
-
-        const disenos =
-            datos.diseños || [];
-
-        selector.innerHTML = `
-            <option value="">
-                Seleccionar diseño
-            </option>
-        `;
-
-        disenos.forEach(diseno => {
-
-            const opcion =
-                document.createElement('option');
-
-            opcion.value = diseno.id_diseño;
-
-            opcion.textContent =
-                `${diseno.nombre_diseño} — ${diseno.archivo_diseño}`;
-
-            selector.appendChild(opcion);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            '❌ Error cargando diseños para impresión:',
-            error
-        );
-
-        selector.innerHTML = `
-            <option value="">
-                No se pudieron cargar los diseños
-            </option>
-        `;
-
-    }
-
 }
 
 // ==========================================
@@ -5008,7 +5118,7 @@ const datosCotizacion = {
 
 
             const respuesta =
-                await fetch(
+                await fetchSeguro(
                     '/api/cotizaciones',
                     {
                         method: 'POST',
@@ -5127,7 +5237,7 @@ async function cargarClientesParaCotizacion() {
     try {
 
         const respuesta =
-            await fetch('/api/clientes?pagina=1&porPagina=100');
+            await fetchSeguro('/api/clientes?pagina=1&porPagina=100');
 
         const datos =
             await respuesta.json();
@@ -5312,7 +5422,7 @@ async function cargarCotizacionesDiseno() {
     try {
 
         const respuesta =
-            await fetch('/api/cotizaciones/diseno-pendientes');
+            await fetchSeguro('/api/cotizaciones/diseno-pendientes');
 
         const cotizaciones =
             await respuesta.json();
@@ -5398,7 +5508,7 @@ async function abrirCotizacionDiseno(id) {
     try {
 
         const respuesta =
-            await fetch(`/api/cotizaciones/${id}`);
+            await fetchSeguro(`/api/cotizaciones/${id}`);
 
         const cotizacion =
             await respuesta.json();
@@ -5622,7 +5732,7 @@ async function enviarPropuestaDiseno(id) {
         }
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 `/api/cotizaciones/${id}/propuesta-diseno`,
                 {
                     method: 'PUT',
@@ -5681,7 +5791,7 @@ async function cargarCotizacionesPendientesDisenador() {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/cotizaciones/pendientes-disenador'
             );
 
@@ -5758,7 +5868,7 @@ async function cargarCotizacionesPendientesAprobacion() {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/cotizaciones/pendientes-aprobacion'
             );
 
@@ -5853,7 +5963,7 @@ async function cargarHistorialAprobadas() {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/cotizaciones/historial/aprobadas'
             );
 
@@ -5944,7 +6054,7 @@ async function cargarHistorialRechazadas() {
     try {
 
         const respuesta =
-            await fetch(
+            await fetchSeguro(
                 '/api/cotizaciones/historial/rechazadas'
             );
 

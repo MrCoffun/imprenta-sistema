@@ -1,26 +1,106 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
+const helmet = require('helmet');
 const session = require('express-session');
 const conectarMongoDB = require('./mongodb');
 const Usuario = require('./models/Usuario');
+const { normalizarRolOperativo, cambiarRolOperativo } = require('./roles-usuarios');
 const Cliente = require('./models/Cliente');
 const Tarifa = require('./models/Tarifa');
 const Cotizacion = require('./models/Cotizacion');
+const { guardarManoObraPendiente } = require('./mano-obra-cotizacion');
 const OrdenTrabajo = require('./models/OrdenTrabajo');
+const { resumenOTCotizador } = require('./resumen-ot-cotizador');
 const Contador = require('./models/Contador');
 const Diseno = require('./models/Diseno');
+const Archivo = require('./models/Archivo');
+const { rolesHistorialOT, puedeConsultarHistorialOT } = require('./autorizacion-historial-ot');
+const { limiteArchivoOT, rolesLecturaArchivosOT, validarArchivoOT, validarDatosDisenoArchivo } = require('./archivos-ot');
 const mongoose = require('mongoose');
 const crearConfiguracionSesion = require('./configuracion-sesion');
-const comprobarRequisitosAvance = require('./requisitos-avance-ot');
+const { comprobarRequisitosAvance, validarMotivoDevolucion } = require('./requisitos-avance-ot');
+const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT, areaResponsableOT } = require('./estados-ot');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Cabeceras HTTP de seguridad
+app.use(helmet({
+    contentSecurityPolicy: {
+        reportOnly: false,
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'", "https://cdn.jsdelivr.net"],
+            scriptSrcAttr: ["'unsafe-inline'"],
+            styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+            imgSrc: ["'self'", "data:"],
+            connectSrc: ["'self'"],
+            objectSrc: ["'none'"],
+            frameAncestors: ["'self'"],
+            upgradeInsecureRequests: null
+        }
+    },
+    strictTransportSecurity: process.env.NODE_ENV === 'production'
+}));
 
 app.use(express.json());
 const configuracionSesion = crearConfiguracionSesion();
 // Permite reconocer que la página publicada usa una conexión segura.
 if (configuracionSesion.confiarProxy) app.set('trust proxy', 1);
 app.use(session(configuracionSesion.opciones));
+
+// Generación de tokens CSRF asociados a la sesión
+app.get('/api/csrf-token', (req, res) => {
+    if (!req.session.csrfToken) {
+        req.session.csrfToken = randomBytes(32).toString('hex');
+    }
+
+    res.set('Cache-Control', 'no-store');
+
+    res.json({
+        csrfToken: req.session.csrfToken
+    });
+});
+
+// Protección de solicitudes que modifican información
+app.use('/api', (req, res, next) => {
+    const metodosSeguros = ['GET', 'HEAD', 'OPTIONS'];
+
+    if (metodosSeguros.includes(req.method)) {
+        return next();
+    }
+
+    const tokenSesion = req.session.csrfToken;
+    const tokenRecibido = req.get('X-CSRF-Token');
+
+    if (
+        typeof tokenSesion !== 'string' ||
+        typeof tokenRecibido !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(tokenSesion) ||
+        !/^[a-f0-9]{64}$/.test(tokenRecibido)
+    ) {
+        return res.status(403).json({
+            error: 'Token CSRF ausente o inválido',
+            codigo: 'CSRF_INVALIDO'
+        });
+    }
+
+    const tokenValido = timingSafeEqual(
+        Buffer.from(tokenSesion, 'hex'),
+        Buffer.from(tokenRecibido, 'hex')
+    );
+
+    if (!tokenValido) {
+        return res.status(403).json({
+            error: 'Token CSRF inválido',
+            codigo: 'CSRF_INVALIDO'
+        });
+    }
+
+    next();
+});
 
 const bcrypt = require('bcryptjs');
 
@@ -93,12 +173,24 @@ const LogOT = mongoose.model(
     )
 );
 
+// Protección contra intentos excesivos de autenticación
+const limitadorLogin = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: {
+        error: 'Demasiados intentos de inicio de sesión. Intente nuevamente en 15 minutos.'
+    }
+});
+
 // ==========================================
 // USUARIOS DE PRUEBA POR ROL
 // ==========================================
 
 
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', limitadorLogin, async (req, res) => {
     try {
         const { usuario, contraseña } = req.body;
 
@@ -318,11 +410,10 @@ app.post('/api/usuarios', permitirRoles('administrador'), async (req, res) => {
         const apellidos = datos.apellidos.trim();
         const nombreUsuario = normalizarNombreUsuario(datos.usuario);
         const contraseña = datos.contraseña;
-        const rol = datos.rol.trim().toLowerCase();
-        const rolesPermitidos = ['cotizador', 'diseñador', 'maquinista'];
+        const rol = normalizarRolOperativo(datos.rol);
 
         if (!nombres || nombres.length > 100 || !apellidos || apellidos.length > 100 ||
-            !nombreUsuario || nombreUsuario.length > 50 || !rolesPermitidos.includes(rol)) {
+            !nombreUsuario || nombreUsuario.length > 50 || !rol) {
             return res.status(400).json({ error: 'Revisa los datos y selecciona un rol permitido' });
         }
         if (contraseña.length < 8 || Buffer.byteLength(contraseña, 'utf8') > 72) {
@@ -364,6 +455,23 @@ app.post('/api/usuarios', permitirRoles('administrador'), async (req, res) => {
         }
         console.error('❌ Error creando usuario:', error);
         res.status(500).json({ error: 'No se pudo crear la cuenta' });
+    }
+});
+
+app.patch('/api/usuarios/:id/rol', permitirRoles('administrador'), async (req, res) => {
+    const idUsuario = Number(req.params.id);
+    const rolAnterior = normalizarRolOperativo(req.body?.rolAnterior);
+    const rol = normalizarRolOperativo(req.body?.rol);
+    if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(idUsuario) || !rolAnterior || !rol) {
+        return res.status(400).json({ error: 'Indica una cuenta y roles operativos válidos.' });
+    }
+
+    try {
+        const { estado, ...resultado } = await cambiarRolOperativo(Usuario, idUsuario, rolAnterior, rol);
+        res.status(estado).json(resultado);
+    } catch (error) {
+        console.error('Error cambiando el rol de la cuenta:', error.message);
+        res.status(500).json({ error: 'No se pudo cambiar el rol de la cuenta.' });
     }
 });
 
@@ -463,6 +571,15 @@ app.get('/api/dashboard',
     }
 );
 
+app.get('/api/dashboard/cotizador', permitirRoles('cotizador'), async (req, res) => {
+    try {
+        res.json(await resumenOTCotizador(OrdenTrabajo));
+    } catch (error) {
+        console.error('Error obteniendo el resumen de órdenes:', error.message);
+        res.status(500).json({ error: 'No se pudo cargar el resumen de órdenes.' });
+    }
+});
+
 
 /*
 ========================================
@@ -496,7 +613,7 @@ function calcularPrioridad(fechaRequerida, horaRequerida) {
 async function actualizarPrioridades() {
     try {
         const ots = await OrdenTrabajo.find({
-            estado: { $ne: 'Finalizada' }
+            estado: { $nin: estadosHistorialOT }
         })
         .select('id_ot codigo_ot fecha_requerida hora_requerida prioridad')
         .lean();
@@ -552,19 +669,20 @@ async function registrarLog(
     tipoEvento,
     estadoAnterior = null,
     estadoNuevo = null,
-    detalleEvento = null
+    detalleEvento = null,
+    session = null
 ) {
     const contador = await Contador.findOneAndUpdate(
         { _id: 'log_ot' },
         { $inc: { secuencia: 1 } },
-        { returnDocument: 'after', upsert: true }
+        { returnDocument: 'after', upsert: true, session }
     );
 
     if (!contador) {
         throw new Error('Contador de logs no inicializado');
     }
 
-    await LogOT.create({
+    await LogOT.create([{
         id_logs: contador.secuencia,
         id_ot: idOT,
         id_usuario: idUsuario,
@@ -573,6 +691,21 @@ async function registrarLog(
         estado_nuevo: estadoNuevo,
         detalle_evento: detalleEvento,
         fecha_hora: fechaHoraLima()
+    }], { session });
+}
+
+
+// Mantener inseparables la verificación del estado y el registro del trabajo.
+async function guardarTrabajoEnOT(idOT, guardar, estadoRequerido) {
+    const estadoDisponible = estadoRequerido ?? { $nin: estadosHistorialOT };
+    return mongoose.connection.transaction(async session => {
+        const orden = await OrdenTrabajo.updateOne(
+            { id_ot: idOT, estado: estadoDisponible },
+            { $inc: { version_estado: 1 } },
+            { session }
+        );
+        if (orden.matchedCount !== 1) return null;
+        return guardar(session);
     });
 }
 
@@ -605,6 +738,31 @@ function fechaHoraLima() {
     });
 
     return `${valores.year}-${valores.month}-${valores.day} ${valores.hour}:${valores.minute}:${valores.second}`;
+}
+
+function ordenarPorFechaReciente(fecha, identificador) {
+    // Los registros nuevos usan hora de Lima y los importados pueden incluir su propia zona.
+    return [
+        {
+            $set: {
+                fecha_orden: {
+                    $let: {
+                        vars: { fecha },
+                        in: {
+                            $dateFromString: {
+                                dateString: '$$fecha',
+                                timezone: 'America/Lima',
+                                onError: { $convert: { input: '$$fecha', to: 'date', onError: null } },
+                                onNull: null
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        { $sort: { fecha_orden: -1, [identificador]: -1 } },
+        { $unset: 'fecha_orden' }
+    ];
 }
 
 /*
@@ -646,11 +804,11 @@ app.get('/api/cotizaciones',
 
             const offset = (paginaFinal - 1) * porPagina;
 
-            const registros = await Cotizacion.find()
-                .sort({ id_cotizacion: -1 })
-                .skip(offset)
-                .limit(porPagina)
-                .lean();
+            const registros = await Cotizacion.aggregate([
+                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion'),
+                { $skip: offset },
+                { $limit: porPagina }
+            ]);
 
             const idsClientes = [
                 ...new Set(registros.map(c => c.id_cliente))
@@ -759,7 +917,7 @@ app.get('/api/ordenes-trabajo/:id/disenos',
                 }
             },
             { $unwind: '$ot' },
-            { $sort: { id_diseño: -1 } },
+            ...ordenarPorFechaReciente('$fecha_carga', 'id_diseño'),
             {
                 $project: {
                     _id: 0,
@@ -769,6 +927,7 @@ app.get('/api/ordenes-trabajo/:id/disenos',
                     nombre_diseño: 1,
                     descripcion: 1,
                     archivo_diseño: 1,
+                    id_archivo: 1,
                     fecha_carga: 1
                 }
             }
@@ -789,34 +948,132 @@ app.get('/api/ordenes-trabajo/:id/disenos',
     }
 });
 
+const leerArchivoBinario = express.raw({ type: 'application/octet-stream', limit: limiteArchivoOT, inflate: false });
+
+function recibirArchivoOT(req, res, next) {
+    leerArchivoBinario(req, res, error => {
+        if (error?.status === 413) {
+            return res.status(413).json({ error: 'El archivo supera el tamaño máximo de 8 MB.' });
+        }
+        if (error) {
+            return res.status(error.status === 415 ? 415 : 400).json({ error: 'No se pudo recibir el archivo.' });
+        }
+        next();
+    });
+}
+
+async function almacenarArchivoOT(ot, archivo, categoria, idUsuario, session) {
+    // Los archivos importados pueden tener un identificador anterior al contador.
+    const ultimo = await Archivo.findOne().select('id_archivo').sort({ id_archivo: -1 }).session(session).lean();
+    await Contador.updateOne({ _id: 'archivo' }, { $max: { secuencia: ultimo?.id_archivo ?? 0 } }, { upsert: true, setDefaultsOnInsert: false, session });
+    const contador = await Contador.findOneAndUpdate(
+        { _id: 'archivo' }, { $inc: { secuencia: 1 } }, { returnDocument: 'after', session }
+    );
+    const id_archivo = contador.secuencia;
+    await Archivo.create([{
+        id_archivo,
+        id_ot: ot.id_ot,
+        id_cotizacion: ot.id_cotizacion,
+        id_usuario: idUsuario,
+        nombre_archivo: archivo.nombre,
+        categoria,
+        ruta: '/api/ordenes-trabajo/' + ot.id_ot + '/archivos/' + id_archivo,
+        tipo_mime: archivo.mime,
+        tamano_bytes: archivo.contenido.length,
+        contenido: archivo.contenido,
+        fecha_carga: fechaHoraLima()
+    }], { session });
+    return id_archivo;
+}
+
+app.post('/api/ordenes-trabajo/:id/archivos', permitirRoles('cotizador'), recibirArchivoOT, async (req, res) => {
+    const idOT = Number(req.params.id);
+    if (!Number.isSafeInteger(idOT) || idOT <= 0) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
+    const archivo = validarArchivoOT(req.get('x-file-name'), req.body);
+    if (archivo.error) return res.status(archivo.estado).json({ error: archivo.error });
+
+    try {
+        const ot = await OrdenTrabajo.findOne({ id_ot: idOT }).select('id_ot id_cotizacion').lean();
+        if (!ot) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
+        const idUsuario = req.session.user.id;
+        const idArchivo = await guardarTrabajoEnOT(idOT, async session => {
+            const id = await almacenarArchivoOT(ot, archivo, 'referencia', idUsuario, session);
+            await registrarLog(idOT, idUsuario, 'ARCHIVO_ADJUNTADO', null, null, archivo.nombre, session);
+            return id;
+        });
+        if (idArchivo === null) {
+            return res.status(409).json({ error: 'La orden ya está finalizada o entregada y no admite nuevos adjuntos.' });
+        }
+        res.status(201).json({ mensaje: 'Archivo adjuntado', id_archivo: idArchivo });
+    } catch (error) {
+        console.error('Error al adjuntar archivo a la OT:', error.message);
+        res.status(500).json({ error: 'No se pudo adjuntar el archivo' });
+    }
+});
+
+app.get('/api/ordenes-trabajo/:id/archivos', permitirRoles(...rolesLecturaArchivosOT), async (req, res) => {
+    const idOT = Number(req.params.id);
+    if (!Number.isSafeInteger(idOT) || idOT <= 0) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
+    try {
+        const ot = await OrdenTrabajo.findOne({ id_ot: idOT }).select('id_cotizacion -_id').lean();
+        if (!ot) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
+        const registros = await Archivo.find({ id_ot: idOT, id_cotizacion: ot.id_cotizacion })
+            .select('id_archivo nombre_archivo categoria fecha_carga tamano_bytes -_id')
+            .sort({ id_archivo: -1 }).lean();
+        const archivos = registros.map(archivo => ({ ...archivo, disponible: archivo.tamano_bytes > 0 }));
+        res.set('Cache-Control', 'private, no-store').json({ archivos });
+    } catch (error) {
+        console.error('Error al listar archivos de la OT:', error.message);
+        res.status(500).json({ error: 'No se pudieron consultar los archivos' });
+    }
+});
+
+app.get('/api/ordenes-trabajo/:id/archivos/:idArchivo', permitirRoles(...rolesLecturaArchivosOT), async (req, res) => {
+    const idOT = Number(req.params.id);
+    const idArchivo = Number(req.params.idArchivo);
+    if (![idOT, idArchivo].every(id => Number.isSafeInteger(id) && id > 0)) {
+        return res.status(404).json({ error: 'Archivo no encontrado' });
+    }
+    try {
+        const ot = await OrdenTrabajo.findOne({ id_ot: idOT }).select('id_cotizacion -_id').lean();
+        if (!ot) return res.status(404).json({ error: 'Archivo no encontrado' });
+        const archivo = await Archivo.findOne({ id_archivo: idArchivo, id_ot: idOT, id_cotizacion: ot.id_cotizacion })
+            .select('nombre_archivo tipo_mime +contenido');
+        if (!archivo?.contenido?.length || !archivo.tipo_mime) {
+            return res.status(404).json({ error: 'El contenido de este archivo no está disponible en la orden.' });
+        }
+        res.attachment(archivo.nombre_archivo);
+        res.set({ 'Cache-Control': 'private, no-store', 'Content-Type': archivo.tipo_mime });
+        res.send(Buffer.from(archivo.contenido));
+    } catch (error) {
+        console.error('Error al descargar archivo de la OT:', error.message);
+        res.status(500).json({ error: 'No se pudo descargar el archivo' });
+    }
+});
+
 app.post('/api/ordenes-trabajo/:id/diseno',
-    permitirRoles('diseñador'),
+    permitirRoles('diseñador'), recibirArchivoOT,
     async (req, res) => {
 
     const idOT = Number(req.params.id);
 
-    const {
-        nombre_diseño,
-        descripcion,
-        archivo_diseño
-    } = req.body;
+    const adjunto = validarArchivoOT(req.get('x-file-name'), req.body);
+    if (adjunto.error) return res.status(adjunto.estado).json({ error: adjunto.error });
+    const datos = validarDatosDisenoArchivo(req.get('x-design-name'), req.get('x-design-description'));
+    if (!datos) return res.status(400).json({ error: 'Revisa el nombre y la descripción del diseño.' });
+    const { nombre: nombre_diseño, descripcion } = datos;
+    const archivo_diseño = adjunto.nombre;
 
     const id_usuario = req.session.user.id;
 
     try {
         const ot = await OrdenTrabajo.findOne({
             id_ot: idOT
-        }).select('id_ot codigo_ot estado -_id').lean();
+        }).select('id_ot id_cotizacion codigo_ot estado -_id').lean();
 
         if (!ot) {
             return res.status(404).json({
                 error: 'Orden de trabajo no encontrada'
-            });
-        }
-
-        if (!nombre_diseño || !archivo_diseño) {
-            return res.status(400).json({
-                error: 'nombre_diseño y archivo_diseño son obligatorios'
             });
         }
 
@@ -830,45 +1087,34 @@ app.post('/api/ordenes-trabajo/:id/diseno',
             });
         }
 
-        const contadorDiseño = await Contador.findOneAndUpdate(
-            { _id: 'diseno' },
-            { $inc: { secuencia: 1 } },
-            { returnDocument: 'after', upsert: true }
-        );
+        const nuevo = await guardarTrabajoEnOT(idOT, async session => {
+            const contadorDiseño = await Contador.findOneAndUpdate(
+                { _id: 'diseno' },
+                { $inc: { secuencia: 1 } },
+                { returnDocument: 'after', upsert: true, session }
+            );
 
-        if (!contadorDiseño) {
-            throw new Error('Contador de diseños no inicializado');
+            if (!contadorDiseño) throw new Error('Contador de diseños no inicializado');
+
+            const id_archivo = await almacenarArchivoOT(ot, adjunto, 'diseno', id_usuario, session);
+
+            const [diseño] = await Diseno.create([{
+                id_diseño: contadorDiseño.secuencia,
+                id_ot: idOT,
+                nombre_diseño,
+                descripcion: descripcion || null,
+                archivo_diseño,
+                id_archivo,
+                fecha_carga: fechaHoraLima()
+            }], { session });
+
+            await registrarLog(idOT, id_usuario, 'DISEÑO_CARGADO', null, null, nombre_diseño + ' - ' + archivo_diseño, session);
+            return diseño;
+        }, 'En Diseño');
+
+        if (!nuevo) {
+            return res.status(409).json({ error: 'El diseño final solo puede cargarse cuando la OT está En Diseño.' });
         }
-
-        const nuevo = await Diseno.create({
-            id_diseño: contadorDiseño.secuencia,
-            id_ot: idOT,
-            nombre_diseño,
-            descripcion: descripcion || null,
-            archivo_diseño,
-            fecha_carga: fechaHoraLima()
-        });
-
-        const contadorLog = await Contador.findOneAndUpdate(
-            { _id: 'log_ot' },
-            { $inc: { secuencia: 1 } },
-            { returnDocument: 'after', upsert: true }
-        );
-
-        if (!contadorLog) {
-            throw new Error('Contador de logs no inicializado');
-        }
-
-        await LogOT.create({
-            id_logs: contadorLog.secuencia,
-            id_ot: idOT,
-            id_usuario,
-            tipo_evento: 'DISEÑO_CARGADO',
-            estado_anterior: null,
-            estado_nuevo: null,
-            detalle_evento: `${nombre_diseño} - ${archivo_diseño}`,
-            fecha_hora: fechaHoraLima()
-        });
 
         res.status(201).json({
             mensaje: 'Diseño registrado correctamente',
@@ -879,6 +1125,7 @@ app.post('/api/ordenes-trabajo/:id/diseno',
                 nombre_diseño: nuevo.nombre_diseño,
                 descripcion: nuevo.descripcion,
                 archivo_diseño: nuevo.archivo_diseño,
+                id_archivo: nuevo.id_archivo,
                 fecha_carga: nuevo.fecha_carga
             }
         });
@@ -937,24 +1184,14 @@ app.put('/api/cotizaciones/:id/propuesta-diseno',
                 });
             }
 
-            const total =
-                Number(cotizacion.costos.costo_produccion) +
-                manoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': manoObra,
-                        'costos.total': total,
-                        'costos.estado_evaluacion': 'Propuesta enviada',
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const total = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, manoObra, fechaHoraLima(), true
             );
+            if (total === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede enviar una propuesta de diseño para una cotización pendiente.'
+                });
+            }
 
             res.json({
                 mensaje:
@@ -1026,23 +1263,14 @@ app.patch('/api/cotizaciones/:id/modificar-mano-obra',
                 });
             }
 
-            const nuevoTotal =
-                Number(cotizacion.costos.costo_produccion) +
-                nuevaManoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': nuevaManoObra,
-                        'costos.total': nuevoTotal,
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const nuevoTotal = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, nuevaManoObra, fechaHoraLima()
             );
+            if (nuevoTotal === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede modificar la mano de obra cuando la cotización está pendiente de aprobación.'
+                });
+            }
 
             res.json({
                 mensaje:
@@ -1076,18 +1304,10 @@ app.get('/api/cotizaciones/diseno-pendientes',
     permitirRoles('diseñador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.find({
-                estado: 'Pendiente',
-                'costos.estado_evaluacion': 'Pendiente'
-            })
-            .select(
-                'id_cotizacion codigo_cotizacion tipo_producto ' +
-                'tamaño material cantidad fecha_requerida ' +
-                'hora_requerida costos -_id'
-            )
-            // Mostrar primero las cotizaciones registradas más recientemente.
-            .sort({ id_cotizacion: -1 })
-            .lean();
+            const cotizaciones = await Cotizacion.aggregate([
+                { $match: { estado: 'Pendiente', 'costos.estado_evaluacion': 'Pendiente' } },
+                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion')
+            ]);
 
             const resultado = cotizaciones.map(c => ({
                 id_cotizacion: c.id_cotizacion,
@@ -1150,7 +1370,7 @@ app.get('/api/cotizaciones/pendientes-disenador',
                     }
                 },
                 { $unwind: '$clienteDatos' },
-                { $sort: { id_cotizacion: -1 } },
+                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion'),
                 {
                     $project: {
                         _id: 0,
@@ -1212,7 +1432,7 @@ app.get('/api/cotizaciones/pendientes-aprobacion',
                 },
                 { $unwind: '$clienteDatos' },
                 // Mostrar primero las propuestas enviadas o actualizadas recientemente.
-                { $sort: { 'costos.fecha_actualizacion': -1, id_cotizacion: -1 } },
+                ...ordenarPorFechaReciente({ $ifNull: ['$costos.fecha_actualizacion', '$fecha_creacion'] }, 'id_cotizacion'),
                 {
                     $project: {
                         _id: 0,
@@ -1858,7 +2078,7 @@ app.get('/api/ordenes-trabajo/historial-disenador',
             const ordenes = await OrdenTrabajo.aggregate([
                 {
                     $match: {
-                        estado: 'Finalizada'
+                        estado: { $in: estadosHistorialOT }
                     }
                 },
                 {
@@ -2064,7 +2284,7 @@ app.get('/api/ordenes-trabajo/historial-maquinista',
             const ordenes = await OrdenTrabajo.aggregate([
                 {
                     $match: {
-                        estado: 'Finalizada'
+                        estado: { $in: estadosHistorialOT }
                     }
                 },
                 {
@@ -2163,28 +2383,23 @@ app.get('/api/ordenes-trabajo',
             req.session.user.rol.toLowerCase();
 
         const condicionesOT = {};
+        const enHistorial = req.query.historial === 'true' && ['administrador', 'cotizador'].includes(rolUsuario);
 
         // ========================================
         // FILTROS POR ROL
         // ========================================
 
-        if (rolUsuario === 'diseñador') {
-
-            condicionesOT.estado = estado
-                ? estado
-                : { $in: ['Pendiente', 'En Diseño'] };
-
-        } else if (rolUsuario === 'maquinista') {
-
-            condicionesOT.estado = estado
-                ? estado
-                : 'En Impresión';
-
+        const estadosActivos = estadosActivosPorRol.get(rolUsuario);
+        if (estadosActivos) {
+            if (estado && !estadosActivos.includes(estado)) {
+                return res.status(403).json({ error: 'El estado solicitado no está disponible para este rol.' });
+            }
+            condicionesOT.estado = estado || { $in: estadosActivos };
         } else {
 
-            condicionesOT.estado = estado
-                ? estado
-                : { $nin: ['Finalizada', 'En Revisión'] };
+            condicionesOT.estado = enHistorial
+                ? { $in: estadosHistorialOT }
+                : estado || { $nin: [...estadosHistorialOT, 'En Revisión'] };
         }
 
         if (prioridad) {
@@ -2251,12 +2466,7 @@ app.get('/api/ordenes-trabajo',
             {
                 $unwind: '$clienteDatos'
             },
-            {
-                // Mostrar primero las órdenes más recientes en cada lista.
-                $sort: estado === 'Finalizada'
-                    ? { fecha_actualizacion: -1, id_ot: -1 }
-                    : { id_ot: -1 }
-            },
+            ...ordenarPorFechaReciente({ $ifNull: ['$fecha_actualizacion', '$fecha_creacion'] }, 'id_ot'),
             {
                 $facet: {
                     registros: [
@@ -2370,7 +2580,7 @@ app.get('/api/ordenes-trabajo/:id',
 
         }
 
-        res.json(ot);
+        res.json({ ...ot, area_responsable: areaResponsableOT(ot.estado) });
 
     } catch (error) {
 
@@ -2624,10 +2834,14 @@ GET - LOGS DE UNA ORDEN DE TRABAJO
 ========================================
 */
 app.get('/api/ordenes-trabajo/:id/logs',
-    permitirRoles('administrador'),
+    permitirRoles(...rolesHistorialOT),
     async (req, res) => {
 
-    const idOT = req.params.id;
+    const idOT = Number(req.params.id);
+    res.set('Cache-Control', 'private, no-store');
+    if (!Number.isSafeInteger(idOT) || idOT < 1) {
+        return res.status(400).json({ error: 'ID de orden de trabajo inválido' });
+    }
 
     console.log(`🔥 Consultando logs de OT ${idOT}`);
 
@@ -2635,9 +2849,9 @@ app.get('/api/ordenes-trabajo/:id/logs',
 
         // Verificar que la OT exista
         const ot = await OrdenTrabajo.findOne({
-            id_ot: Number(idOT)
+            id_ot: idOT
         })
-        .select('id_ot codigo_ot -_id')
+        .select('id_ot codigo_ot id_cotizacion estado -_id')
         .lean();
 
         if (!ot) {
@@ -2646,11 +2860,15 @@ app.get('/api/ordenes-trabajo/:id/logs',
             });
         }
 
+        if (!await puedeConsultarHistorialOT(req.session.user, ot, { Cotizacion, LogOT })) {
+            return res.status(403).json({ error: 'No tienes permiso para consultar el historial de esta OT.' });
+        }
+
         // Obtener únicamente los logs de esta OT
         const logs = await LogOT.aggregate([
             {
                 $match: {
-                    id_ot: Number(idOT)
+                    id_ot: idOT
                 }
             },
             {
@@ -2704,7 +2922,7 @@ app.get('/api/ordenes-trabajo/:id/logs',
         );
 
         res.json({
-            orden_trabajo: ot,
+            orden_trabajo: { id_ot: ot.id_ot, codigo_ot: ot.codigo_ot },
             logs: logs
         });
 
@@ -2764,6 +2982,11 @@ app.post('/api/ordenes-trabajo/:id/impresion',
             });
         }
 
+        const unidades = typeof cantidad_impresa === 'string' ? Number(cantidad_impresa) : cantidad_impresa;
+        if (!Number.isSafeInteger(unidades) || unidades <= 0) {
+            return res.status(400).json({ error: 'La cantidad impresa debe ser un número entero mayor que cero.' });
+        }
+
         // Verificar que el diseño pertenezca a esta OT
         const diseño = await Diseno.findOne({
             id_diseño: Number(id_diseño),
@@ -2787,53 +3010,33 @@ app.post('/api/ordenes-trabajo/:id/impresion',
             });
         }
 
-        // Obtener siguiente ID de impresión
-        const contadorImpresion = await Contador.findOneAndUpdate(
-            { _id: 'impresion' },
-            { $inc: { secuencia: 1 } },
-            { returnDocument: 'after', upsert: true }
-        );
+        const nueva = await guardarTrabajoEnOT(idOT, async session => {
+            const contadorImpresion = await Contador.findOneAndUpdate(
+                { _id: 'impresion' },
+                { $inc: { secuencia: 1 } },
+                { returnDocument: 'after', upsert: true, session }
+            );
 
-        if (!contadorImpresion) {
-            throw new Error('Contador de impresiones no inicializado');
-        }
+            if (!contadorImpresion) throw new Error('Contador de impresiones no inicializado');
 
-        const fecha = fechaHoraLima();
+            const [impresion] = await Impresion.create([{
+                id_impresion: contadorImpresion.secuencia,
+                id_ot: idOT,
+                id_diseño: Number(id_diseño),
+                id_usuario,
+                codigo_maquina,
+                cantidad_impresa: unidades,
+                observaciones: observaciones || null,
+                fecha_impresion: fechaHoraLima()
+            }], { session });
 
-        // Registrar impresión
-        const nueva = await Impresion.create({
-            id_impresion: contadorImpresion.secuencia,
-            id_ot: idOT,
-            id_diseño: Number(id_diseño),
-            id_usuario,
-            codigo_maquina,
-            cantidad_impresa,
-            observaciones: observaciones || null,
-            fecha_impresion: fecha
+            await registrarLog(idOT, id_usuario, 'IMPRESION_REGISTRADA', null, null, unidades + ' unidades - ' + codigo_maquina, session);
+            return impresion;
         });
 
-        // Obtener siguiente ID de log
-        const contadorLog = await Contador.findOneAndUpdate(
-            { _id: 'log_ot' },
-            { $inc: { secuencia: 1 } },
-            { returnDocument: 'after', upsert: true }
-        );
-
-        if (!contadorLog) {
-            throw new Error('Contador de logs no inicializado');
+        if (!nueva) {
+            return res.status(409).json({ error: 'La orden ya está finalizada o entregada y no admite nuevas impresiones.' });
         }
-
-        // Registrar historial
-        await LogOT.create({
-            id_logs: contadorLog.secuencia,
-            id_ot: idOT,
-            id_usuario,
-            tipo_evento: 'IMPRESION_REGISTRADA',
-            estado_anterior: null,
-            estado_nuevo: null,
-            detalle_evento: `${cantidad_impresa} unidades - ${codigo_maquina}`,
-            fecha_hora: fechaHoraLima()
-        });
 
         res.status(201).json({
             mensaje: 'Impresión registrada correctamente',
@@ -2903,12 +3106,11 @@ app.get('/api/ordenes-trabajo/:id/impresiones',
                 });
             }
 
-            const impresiones = await Impresion.find({
-                id_ot: idOT
-            })
-            .select('-_id -__v')
-            .sort({ id_impresion: -1 })
-            .lean();
+            const impresiones = await Impresion.aggregate([
+                { $match: { id_ot: idOT } },
+                ...ordenarPorFechaReciente('$fecha_impresion', 'id_impresion'),
+                { $project: { _id: 0, __v: 0 } }
+            ]);
 
             res.json({
                 orden_trabajo: ot,
@@ -2951,67 +3153,15 @@ app.patch('/api/ordenes-trabajo/:id/estado',
             });
         }
 
-        const estadosPermitidos = [
-            'Pendiente',
-            'En Diseño',
-            'En Impresión',
-            'En Revisión',
-            'Finalizada'
-        ];
-
-        if (!estado_nuevo || !estadosPermitidos.includes(estado_nuevo)) {
+        if (!estadosOT.includes(estado_nuevo)) {
             return res.status(400).json({
                 error: 'Estado no válido',
                 estado_recibido: estado_nuevo,
-                estados_permitidos: estadosPermitidos
+                estados_permitidos: estadosOT
             });
         }
 
         const rolUsuario = req.session.user.rol.toLowerCase();
-        let transicionValida = false;
-
-        if (rolUsuario === 'administrador') {
-            const siguienteEstado = {
-                'Pendiente': 'En Diseño',
-                'En Diseño': 'En Impresión',
-                'En Impresión': 'En Revisión'
-            };
-
-            if (siguienteEstado[ot.estado] === estado_nuevo) {
-                transicionValida = true;
-            }
-
-            if (
-                ot.estado === 'En Revisión' &&
-                ['Finalizada', 'En Diseño', 'En Impresión'].includes(estado_nuevo)
-            ) {
-                transicionValida = true;
-            }
-        }
-
-        if (rolUsuario === 'diseñador') {
-            if (
-                (ot.estado === 'Pendiente' && estado_nuevo === 'En Diseño') ||
-                (ot.estado === 'En Diseño' && estado_nuevo === 'En Impresión')
-            ) {
-                transicionValida = true;
-            }
-        }
-
-        if (rolUsuario === 'maquinista') {
-            if (ot.estado === 'En Impresión' && estado_nuevo === 'En Revisión') {
-                transicionValida = true;
-            }
-        }
-
-        if (rolUsuario === 'cotizador') {
-            if (
-                ot.estado === 'En Revisión' &&
-                ['Finalizada', 'En Diseño', 'En Impresión'].includes(estado_nuevo)
-            ) {
-                transicionValida = true;
-            }
-        }
 
         if (ot.estado === estado_nuevo) {
             return res.status(400).json({
@@ -3020,7 +3170,7 @@ app.patch('/api/ordenes-trabajo/:id/estado',
             });
         }
 
-        if (!transicionValida) {
+        if (!permiteCambiarEstadoOT(rolUsuario, ot.estado, estado_nuevo)) {
             return res.status(400).json({
                 error: 'Transición de estado no permitida',
                 estado_actual: ot.estado,
@@ -3028,8 +3178,15 @@ app.patch('/api/ordenes-trabajo/:id/estado',
             });
         }
 
+        const { motivo, error: errorMotivo } = validarMotivoDevolucion(ot.estado, estado_nuevo, req.body.motivo);
+        if (errorMotivo) {
+            return res.status(400).json({ error: errorMotivo });
+        }
+
         const requisitoPendiente = await comprobarRequisitosAvance({
             idOT,
+            idCotizacion: ot.id_cotizacion,
+            Cotizacion,
             estadoActual: ot.estado,
             estadoNuevo: estado_nuevo,
             Diseno,
@@ -3041,47 +3198,56 @@ app.patch('/api/ordenes-trabajo/:id/estado',
         }
 
         const estadoAnterior = ot.estado;
-        const fecha = fechaHoraLima();
+        const versionEstado = ot.version_estado ?? { $exists: false };
+        const cambio = 'La OT cambió de ' + estadoAnterior + ' a ' + estado_nuevo;
+        let detalle = motivo ? cambio + '. Motivo: ' + motivo : cambio;
+        if (estado_nuevo === 'Finalizada') detalle = 'Conformidad registrada. ' + cambio;
+        if (estado_nuevo === 'Entregada') detalle = 'Entrega al cliente registrada. ' + cambio;
 
-        // Actualización condicional para evitar sobrescribir otro cambio simultáneo
-        const resultado = await OrdenTrabajo.updateOne(
-            { id_ot: idOT, estado: estadoAnterior },
-            {
-                $set: {
-                    estado: estado_nuevo,
-                    fecha_actualizacion: fecha
-                }
+        // Guardar juntos el cambio de estado y su historial, incluida la justificación.
+        const actualizada = await mongoose.connection.transaction(async session => {
+            const fecha = fechaHoraLima();
+            const resultado = await OrdenTrabajo.updateOne(
+                { id_ot: idOT, estado: estadoAnterior, version_estado: versionEstado },
+                {
+                    $set: { estado: estado_nuevo, fecha_actualizacion: fecha },
+                    $inc: { version_estado: 1 }
+                },
+                { session }
+            );
+            if (resultado.modifiedCount !== 1) return false;
+
+            const contadorLog = await Contador.findOneAndUpdate(
+                { _id: 'log_ot' },
+                { $inc: { secuencia: 1 } },
+                { returnDocument: 'after', upsert: true, session }
+            );
+
+            if (!contadorLog) {
+                throw new Error('Contador de logs no inicializado');
             }
-        );
 
-        if (resultado.modifiedCount !== 1) {
+            await LogOT.create([{
+                id_logs: contadorLog.secuencia,
+                id_ot: idOT,
+                id_usuario,
+                tipo_evento: 'ESTADO_CAMBIADO',
+                estado_anterior: estadoAnterior,
+                estado_nuevo,
+                detalle_evento: detalle,
+                fecha_hora: fecha
+            }], { session });
+
+            return true;
+        });
+
+        if (!actualizada) {
             return res.status(400).json({
                 error: 'Transición de estado no permitida',
                 estado_actual: (await OrdenTrabajo.findOne({ id_ot: idOT }).lean())?.estado,
                 estado_solicitado: estado_nuevo
             });
         }
-
-        const contadorLog = await Contador.findOneAndUpdate(
-            { _id: 'log_ot' },
-            { $inc: { secuencia: 1 } },
-            { returnDocument: 'after', upsert: true }
-        );
-
-        if (!contadorLog) {
-            throw new Error('Contador de logs no inicializado');
-        }
-
-        await LogOT.create({
-            id_logs: contadorLog.secuencia,
-            id_ot: idOT,
-            id_usuario,
-            tipo_evento: 'ESTADO_CAMBIADO',
-            estado_anterior: estadoAnterior,
-            estado_nuevo,
-            detalle_evento: `La OT cambió de ${estadoAnterior} a ${estado_nuevo}`,
-            fecha_hora: fechaHoraLima()
-        });
 
         const otActualizada = await OrdenTrabajo.findOne({
             id_ot: idOT

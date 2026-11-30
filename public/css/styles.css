@@ -404,6 +404,18 @@ button {
     overflow-x: auto;
 }
 
+.form-rol-usuario {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.form-rol-usuario select {
+    max-width: 100%;
+    width: auto;
+}
+
 table {
     width: 100%;
     border-collapse: collapse;
@@ -1029,6 +1041,17 @@ td button { margin: 2px 3px 2px 0; white-space: nowrap; }
     color: #697b88; background: none; opacity: 1; cursor: pointer;
 }
 .modal-confirmacion[data-modo='respaldo'] .mensaje-cerrar::before { content: '×'; font-size: 26px; line-height: 1; }
+#indicadoresOTCotizador[hidden] {
+    display: none;
+}
+@media (min-width: 1201px) {
+    #indicadoresOTCotizador {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #view-detalle-ot .cards {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
 @media (max-width: 1200px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sidebar { width: 235px; } .content { padding: 24px; } }
 @media (max-width: 800px) { .sidebar { width: 205px; } .menu { padding: 16px 8px; } .menu-item { padding: 11px 10px; font-size: 12px; } .topbar { padding: 20px; flex-wrap: wrap; } .content { padding: 20px; } .card { padding: 16px; } .panel { padding: 20px; } .form-grid { grid-template-columns: 1fr; } }
 @media (max-width: 550px) {
