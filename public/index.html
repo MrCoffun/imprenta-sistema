@@ -192,7 +192,7 @@
                     data-view="ordenes-historial-maquinista"
                     id="btnHistorialMaquinista">
 
-                    📜 Historial de mis trabajos
+                    📜 Historial (vista maquinista)
 
                 </button>
 
@@ -201,7 +201,7 @@
                     data-view="ordenes-historial-disenador"
                     id="btnHistorialDisenador">
 
-                    📜 Historial de mis trabajos
+                    📜 Historial (vista diseñador)
 
                 </button>
 
@@ -233,6 +233,37 @@
             </div>
 
         </div>
+
+    <!-- nicole estubo aqui: módulo solo para el administrador -->
+    <div class="menu-group" id="menuProcesosSistema">
+
+        <button
+            class="menu-item"
+            id="btnMenuProcesos"
+            type="button"
+            aria-expanded="false"
+            aria-controls="submenuProcesos">
+
+            <span>⚙️</span>
+            Gestión de Procesos del sistema
+            <span class="menu-arrow">▾</span>
+
+        </button>
+
+        <div
+            id="submenuProcesos"
+            class="submenu">
+
+            <button
+                class="submenu-item submenu-procesos-item"
+                type="button"
+                data-view="procesos-sistema">
+                📌 Procesos del sistema
+            </button>
+
+        </div>
+
+    </div>
 
     <button class="menu-item" data-view="cotizar-mano-obra" id="btnCotizarManoObra">
 
@@ -362,6 +393,15 @@
 
                 </section>
 
+                <section id="mapaModulosAdmin" class="panel mapa-modulos-admin" hidden aria-label="Mapa de módulos del sistema">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Mapa del sistema (vista administrador)</h3>
+                            <p>Acceso rápido a todos los módulos del menú lateral. Como admin ves el menú completo desplegado.</p>
+                        </div>
+                    </div>
+                    <div id="mapaModulosAdminGrid" class="mapa-modulos-admin-grid"></div>
+                </section>
 
                 <section class="panel">
 
@@ -1290,6 +1330,469 @@
                         </table>
                     </div>
                 </section>
+            </div>
+
+            <!-- nicole estubo aqui: vista del módulo de procesos, solo administrador -->
+            <div id="view-procesos-sistema" class="view-hidden">
+                <div class="pestanas-procesos" role="tablist" aria-label="Métricas de procesos">
+                    <button type="button" class="pestana-procesos activa" data-panel="panelMonitoreo" role="tab" aria-selected="true">Monitoreo 12.2</button>
+                    <button type="button" class="pestana-procesos" data-panel="panelOperaciones" role="tab" aria-selected="false" tabindex="-1">Tráfico</button>
+                    <button type="button" class="pestana-procesos" data-panel="panelErrores" role="tab" aria-selected="false" tabindex="-1">Fallos</button>
+                    <button type="button" class="pestana-procesos" data-panel="panelIntegridad" role="tab" aria-selected="false" tabindex="-1">Integridad</button>
+                    <button type="button" class="pestana-procesos" data-panel="panelRecursos" role="tab" aria-selected="false" tabindex="-1">Recursos</button>
+                    <button type="button" class="pestana-procesos" data-panel="panelEventos" role="tab" aria-selected="false" tabindex="-1">Alertas</button>
+                    <button type="button" class="secondary-button" id="btnAbrirPanelPruebas">Tests K6</button>
+                    <button type="button" class="secondary-button" id="btnActualizarMapaApis">Actualizar</button>
+                    <button type="button" class="secondary-button btn-limpiar-monitoreo" id="btnLimpiarMonitoreo" title="Borra tráfico del día, métricas en memoria y última prueba k6">Limpiar para nueva prueba</button>
+                </div>
+                <p id="mapaApisEstado" class="nota-procesos" role="status">Cargando métricas reales...</p>
+                <div id="resumenProcesos" class="resumen-procesos" aria-live="polite"></div>
+
+                <section id="panelMonitoreo" class="panel-proceso activa" role="tabpanel">
+                    <header class="cabecera-seccion-monitoreo">
+                        <h3 class="titulo-proceso">Rutina de monitoreo</h3>
+                    </header>
+                    <div id="planMonitoreoOperativo" class="tarjeta-regla-monitoreo">
+                        <p class="nota-procesos">Cargando el plan de monitoreo operativo...</p>
+                    </div>
+                    <details class="tarjeta-regla-monitoreo">
+                        <summary>Ver umbrales de alerta</summary>
+                        <div class="tabla-procesos">
+                            <table>
+                                <thead><tr><th>Métrica</th><th>Aviso</th><th>Crítico</th><th>Ver detalle en</th></tr></thead>
+                                <tbody id="listaReglasMonitoreo"><tr><td colspan="4">Cargando umbrales...</td></tr></tbody>
+                            </table>
+                        </div>
+                    </details>
+                    <header class="cabecera-seccion-monitoreo">
+                        <h3 class="titulo-proceso">Acciones</h3>
+                    </header>
+                    <div class="panel-evidencia-acciones">
+                        <button type="button" class="secondary-button" id="btnAbrirPruebaDesdeMonitoreo">Probar capacidad</button>
+                        <button type="button" class="secondary-button" id="btnRegistrarEvidenciaRestablecer">Registrar recuperación</button>
+                        <button type="button" class="secondary-button" id="btnExportarInformeGerencia">Descargar informe Word</button>
+                    </div>
+                    <details class="tarjeta-regla-monitoreo">
+                        <summary>Ver historial de evidencias</summary>
+                        <div class="panel-evidencia-acciones">
+                            <button type="button" class="primary-button" id="btnActualizarEvidencias">Actualizar historial</button>
+                        </div>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Hora</th>
+                                    <th>Fase</th>
+                                    <th>Nivel</th>
+                                    <th>Título</th>
+                                    <th>Detalle</th>
+                                    <th>Responsable</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaEvidenciasMonitoreo">
+                                <tr><td colspan="6">Sin evidencias todavía. Corre una prueba controlada.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    </details>
+                </section>
+
+                <section id="panelOperaciones" class="panel-proceso" role="tabpanel" hidden>
+                    <p class="nota-procesos">Qué APIs se usaron y cuánto demoraron. Aquí se ve el estrés aunque no haya fallos.</p>
+                    <div class="lista-metricas" id="listaOperaciones"></div>
+                    <h3 class="titulo-proceso">APIs usadas (día actual, persistidas)</h3>
+                    <div class="leyenda-trafico" aria-label="Leyenda de estado de APIs">
+                        <span class="leyenda-item leyenda-ok">OK / sin fallos</span>
+                        <span class="leyenda-item leyenda-mixto">Con fallos (parcial)</span>
+                        <span class="leyenda-item leyenda-fallo">Fallida / último error</span>
+                    </div>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Tarea</th>
+                                    <th>API</th>
+                                    <th>Total</th>
+                                    <th>OK</th>
+                                    <th>Fallos</th>
+                                    <th>Última ejecución</th>
+                                    <th>Último resultado</th>
+                                    <th>p95</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaTraficoApis">
+                                <tr><td colspan="8">Todavía no hay tráfico. Corre una prueba o usa el sistema.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <h3 class="titulo-proceso">Histórico del día (MongoDB)</h3>
+                    <p id="estadoTraficoDia" class="nota-procesos">
+                        Las tablas de tráfico y fallos usan el día guardado en MongoDB. Solo las alertas M-06 usan ventana de 5 min.
+                    </p>
+                    <div class="fila-filtro-procesos">
+                        <label class="etiqueta-filtro" for="filtroFechaTraficoDia">Día</label>
+                        <input
+                            type="date"
+                            id="filtroFechaTraficoDia"
+                            class="input-filtro-procesos"
+                            aria-label="Día del histórico de tráfico">
+                        <button type="button" class="secundario-button" id="btnActualizarTraficoDia">
+                            Actualizar histórico
+                        </button>
+                    </div>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Tarea</th>
+                                    <th>API</th>
+                                    <th>Total</th>
+                                    <th>OK</th>
+                                    <th>Fallos</th>
+                                    <th>Última ejecución</th>
+                                    <th>Último resultado</th>
+                                    <th>p95</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaTraficoDiaAgregado">
+                                <tr><td colspan="8">Cargando histórico del día…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <h4 class="titulo-proceso">Últimas llamadas del día</h4>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Tarea</th>
+                                    <th>API</th>
+                                    <th>Estado</th>
+                                    <th>Demora</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaTraficoDiaDetalle">
+                                <tr><td colspan="5">—</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <h3 class="titulo-proceso">Tiempos de tareas críticas</h3>
+                    <div class="rejilla-graficos" id="graficosOperaciones"></div>
+                    <h3 class="titulo-proceso">Respuestas lentas (≥ 2 s)</h3>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Hora</th>
+                                    <th>Tarea</th>
+                                    <th>API</th>
+                                    <th>Demora</th>
+                                    <th>Por qué se marca</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaLentas">
+                                <tr><td colspan="5">Sin respuestas lentas en los últimos 5 minutos.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <section id="panelErrores" class="panel-proceso" role="tabpanel" hidden>
+                    <p id="estadoFallosVacio" class="nota-procesos">
+                        Fallos HTTP y respuestas lentas (≥ 2 s) de la última prueba o del histórico cargado.
+                    </p>
+                    <div id="bloqueFallosPruebaApis" class="bloque-fallos-prueba" hidden>
+                        <h3 class="titulo-proceso">APIs ejecutadas (agregado de la prueba)</h3>
+                        <p id="notaFallosPruebaApis" class="nota-procesos"></p>
+                        <div class="tabla-procesos">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>API</th>
+                                        <th>Total</th>
+                                        <th>OK</th>
+                                        <th>Fallos</th>
+                                        <th>Última ejecución</th>
+                                        <th>p95</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaFallosPruebaApis">
+                                    <tr><td colspan="6">—</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div id="bloqueFallosPruebaLentas" class="bloque-fallos-prueba" hidden>
+                        <h3 class="titulo-proceso">Más lentas (≥ 2 s)</h3>
+                        <div class="tabla-procesos">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Hora</th>
+                                        <th>API</th>
+                                        <th>Demora</th>
+                                        <th>Causa</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaFallosPruebaLentas">
+                                    <tr><td colspan="4">—</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="lista-metricas" id="listaErrores"></div>
+                    <h3 class="titulo-proceso">Motivos de fallo</h3>
+                    <div class="rejilla-graficos" id="graficoMotivos"></div>
+                    <h3 class="titulo-proceso">APIs con más fallos</h3>
+                    <div class="rejilla-graficos" id="graficoApisFallidas"></div>
+                    <h3 class="titulo-proceso">Detalle de fallos</h3>
+                    <div class="lista-detalle-fallos" id="listaDetalleFallos"></div>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Hora</th>
+                                    <th>Tarea</th>
+                                    <th>API</th>
+                                    <th>Estado</th>
+                                    <th>Demora</th>
+                                    <th>Motivo</th>
+                                    <th>Mensaje</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaFallos">
+                                <tr><td colspan="7">Sin fallos en los últimos 5 minutos.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <section id="panelIntegridad" class="panel-proceso" role="tabpanel" hidden>
+                    <p class="nota-procesos">
+                        <strong>¿Para qué sirve?</strong> Comprueba la base de datos de órdenes de trabajo, no el estrés de APIs.
+                        <strong>Duplicados:</strong> si dos OT comparten el mismo <code>id_ot</code> o código, hay corrupción grave.
+                        <strong>Estado vs historial:</strong> el estado actual de cada OT debe coincidir con el último registro del log;
+                        si no, la pantalla puede mostrar un estado distinto al real (p. ej. OT viejas o cambios manuales).
+                        Útil tras migraciones o pruebas que crean datos; no sustituye a Tráfico ni Fallos.
+                    </p>
+                    <div class="lista-metricas" id="listaIntegridad"></div>
+                </section>
+                <section id="panelRecursos" class="panel-proceso" role="tabpanel" hidden>
+                    <p class="nota-procesos">CPU, memoria, disco y red de esta máquina mientras estresas el sistema.</p>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Nombre</th>
+                                    <th>Estado</th>
+                                    <th>CPU</th>
+                                    <th>Memoria</th>
+                                    <th>Disco</th>
+                                    <th>Red</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaRecursosSistema">
+                                <tr><td colspan="6">Cargando recursos...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="detalleRecursosIO" class="nota-procesos"></p>
+                    <h3 class="titulo-proceso">CPU del proceso Node</h3>
+                    <div class="caja-grafico" id="graficoCpu"></div>
+                </section>
+                <section id="panelEventos" class="panel-proceso" role="tabpanel" hidden>
+                    <p class="nota-procesos">Solo alertas WARNING/ERROR. Incluye las APIs concretas que fallaron.</p>
+                    <div class="tabla-procesos">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Hora</th>
+                                    <th>Tarea</th>
+                                    <th>Nivel</th>
+                                    <th>Valor</th>
+                                    <th>APIs afectadas</th>
+                                    <th>Detalle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="listaEventos">
+                                <tr><td colspan="6">Sin alertas WARNING o ERROR todavía.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- nicole estubo aqui: panel de pruebas de capacidad -->
+                <div id="panelPruebasCarga" class="panel-pruebas" hidden>
+                    <div class="panel-pruebas-caja" role="dialog" aria-modal="true" aria-labelledby="tituloPanelPruebas">
+                        <div class="panel-pruebas-cabecera">
+                            <div>
+                                <h3 id="tituloPanelPruebas">Panel de pruebas de capacidad</h3>
+                                <p>Elige el <strong>módulo</strong> o un <strong>atajo</strong>, cuántos usuarios virtuales y con qué rol. Abajo ves las APIs que se van a medir.</p>
+                            </div>
+                            <div class="panel-pruebas-botones">
+                                <button type="button" class="secondary-button" id="btnMinimizarPanelPruebas">Minimizar</button>
+                                <button type="button" class="secondary-button" id="btnCerrarPanelPruebas">Cerrar</button>
+                            </div>
+                        </div>
+
+                        <div class="form-group form-group-propuesta-doc">
+                            <label for="pruebaPropuestaCapacidad">Propuesta de capacidad (documento Word)</label>
+                            <select id="pruebaPropuestaCapacidad" aria-describedby="pruebaGuiaDocumento pruebaFichaDocumento">
+                                <option value="">Prueba libre (sin ficha del documento)</option>
+                                <option value="propuesta-1" selected>Propuesta 1 — 1/3/5 cotizadores · 10 min · OT</option>
+                                <option value="propuesta-2">Propuesta 2 — 100/500/1000 OT · 4 roles · 10 min</option>
+                            </select>
+                        </div>
+                        <div id="pruebaGuiaDocumento" class="guia-documento-capacidad ficha-propuesta-capacidad" hidden>
+                            <!-- <h4>Qué ejecutará k6 (según el documento)</h4> -->
+                            <p class="nota-procesos" id="pruebaGuiaDocumentoTexto"></p>
+                            <ul class="lista-guia-documento" id="pruebaGuiaDocumentoLista"></ul>
+                        </div>
+                        <div class="form-group" id="grupoLoteDocumento">
+                            <label for="pruebaLoteDocumento">Lote del documento (escenario · VU · 10 min)</label>
+                            <select id="pruebaLoteDocumento" aria-describedby="pruebaNotaLoteDocumento">
+                                <option value="p1-nivel-1" selected>Nivel 1 — 1 cotizador · 10 min</option>
+                                <option value="p1-nivel-2">Nivel 2 — 3 cotizadores · 10 min</option>
+                                <option value="p1-nivel-3">Nivel 3 — 5 cotizadores · 10 min</option>
+                            </select>
+                            <p class="nota-procesos" id="pruebaNotaLoteDocumento">1 cotizador · 1 cotización/min · aprobar y generar OT.</p>
+                        </div>
+                        <div id="bloquePruebaDocumento" class="bloque-prueba-documento ficha-propuesta-capacidad">
+                            <h4>Parámetros fijados por el documento</h4>
+                            <p class="nota-procesos"><strong>Usuarios:</strong> <span id="pruebaDocResumenVus">1 cotizador</span></p>
+                            <p class="nota-procesos"><strong>Duración:</strong> <span id="pruebaDocResumenDuracion">10 minutos</span></p>
+                            <p class="nota-procesos"><strong>Rol k6:</strong> <span id="pruebaDocResumenRol">Cotizador</span></p>
+                        </div>
+                        <div class="form-group" id="grupoVolumenOtPrueba" hidden>
+                            <label for="pruebaVolumenOt">Volumen de OT de referencia (BD)</label>
+                            <select id="pruebaVolumenOt">
+                                <option value="100">100 OT</option>
+                                <option value="500">500 OT</option>
+                                <option value="1000">1000 OT</option>
+                            </select>
+                        </div>
+
+                        <input type="hidden" id="pruebaEscenario" value="propuesta-1-registro-cotizacion-ot" />
+                        <div id="bloquePruebaLibre" hidden>
+                        <div class="atajos-prueba-capacidad" aria-label="Atajos de prueba">
+                            <span class="atajos-prueba-titulo">Atajos</span>
+                            <button type="button" class="secondary-button btn-atajo-prueba" data-atajo-modulo="cotizaciones" data-atajo-escenario="flujo-cotizador">Cotizador</button>
+                            <button type="button" class="secondary-button btn-atajo-prueba" data-atajo-modulo="diseno" data-atajo-escenario="cotizar-mano-obra">Mano de obra</button>
+                            <button type="button" class="secondary-button btn-atajo-prueba" data-atajo-modulo="ordenes" data-atajo-escenario="menu-ot-activas">OT activas</button>
+                            <button type="button" class="secondary-button btn-atajo-prueba" data-atajo-modulo="sistema" data-atajo-escenario="proceso-completo">Flujo completo</button>
+                            <button type="button" class="secondary-button btn-atajo-prueba" data-atajo-modulo="sistema" data-atajo-escenario="estres-total">Estrés flujo trabajo</button>
+                        </div>
+                        <div class="form-grid panel-pruebas-form panel-pruebas-form-modulos">
+                            <div class="form-group form-group-prueba-modulo">
+                                <label for="pruebaModulo">Módulo a probar</label>
+                                <select id="pruebaModulo" aria-describedby="pruebaEscenarioResumen">
+                                    <option value="" disabled selected>Cargando módulos…</option>
+                                </select>
+                                <p class="nota-procesos nota-prueba-modulo">Con una <strong>propuesta del documento</strong> se ajustan VU, duración y flujo. Los <strong>atajos</strong> son para pruebas libres.</p>
+                            </div>
+                            <div class="form-group">
+                                <label for="pruebaVus">Usuarios virtuales</label>
+                                <select id="pruebaVus">
+                                    <option value="10">10 personas</option>
+                                    <option value="50">50 personas</option>
+                                    <option value="100">100 personas</option>
+                                    <option value="500">500 personas</option>
+                                    <option value="1000">1000 personas</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pruebaDuracion">Duración</label>
+                                <select id="pruebaDuracion">
+                                    <option value="15">15 segundos</option>
+                                    <option value="30" selected>30 segundos</option>
+                                    <option value="60">60 segundos</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pruebaRol">Ejecutar como (sesión de prueba)</label>
+                                <select id="pruebaRol" aria-describedby="pruebaDetalleRol">
+                                    <option value="administrador" selected>Administrador</option>
+                                    <option value="cotizador">Cotizador</option>
+                                    <option value="diseñador">Diseñador</option>
+                                    <option value="maquinista">Maquinista</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pruebaMotor">Motor</label>
+                                <select id="pruebaMotor">
+                                    <option value="auto">Automático (k6 si existe)</option>
+                                    <option value="node">Node interno</option>
+                                    <option value="k6">k6</option>
+                                </select>
+                            </div>
+                            <div class="form-group form-group-checkbox">
+                                <label class="checkbox-prueba-consola">
+                                    <input type="checkbox" id="pruebaVentanaConsola" checked />
+                                    Abrir PowerShell y ver k6 en vivo (recomendado en Windows)
+                                </label>
+                            </div>
+                        </div>
+                        </div>
+
+                        <div id="pruebaEscenarioResumen" class="resumen-escenario-prueba" aria-live="polite">
+                            <p class="resumen-escenario-titulo" id="pruebaEscenarioTitulo">Selecciona un módulo y un flujo.</p>
+                            <p class="nota-procesos" id="pruebaEscenarioDescripcion"></p>
+                            <p class="resumen-escenario-menu" id="pruebaEscenarioMenu"></p>
+                            <div class="chips-apis-prueba" id="pruebaEscenarioApis"></div>
+                            <p class="nota-procesos" id="pruebaApisEscenario"></p>
+                            <section id="pruebaFichaDocumento" class="ficha-propuesta-capacidad" aria-live="polite" hidden>
+                                <h4>Ficha del documento — qué se mide</h4>
+                                <p class="nota-procesos" id="pruebaFichaFuncionalidad"></p>
+                                <p class="nota-procesos" id="pruebaFichaEscenario"></p>
+                                <p class="nota-procesos" id="pruebaFichaMetricas"></p>
+                                <p class="nota-procesos advertencia-procesos" id="pruebaFichaRiesgos"></p>
+                            </section>
+                            <section id="pruebaDetalleRol" class="detalle-rol-prueba" aria-live="polite">
+                                <h4>Detalle — pruebas por rol</h4>
+                                <p class="nota-procesos" id="pruebaDetalleRolResumen"></p>
+                                <p class="nota-procesos" id="pruebaDetalleRolPermisos"></p>
+                                <p class="nota-procesos prueba-detalle-rol-cuenta" id="pruebaDetalleRolCuenta"></p>
+                                <p class="nota-procesos advertencia-procesos" id="pruebaDetalleRolAdvertencia" hidden></p>
+                            </section>
+                        </div>
+                        <p id="pruebaEstadoK6" class="nota-procesos"></p>
+
+                        <div class="panel-pruebas-acciones">
+                            <button type="button" class="primary-button" id="btnCorrerPrueba">Correr el test</button>
+                            <button type="button" class="secondary-button" id="btnCancelarPrueba" hidden>Cancelar</button>
+                            <button type="button" class="secondary-button" id="btnExportarInformePrueba" hidden>Descargar informe Word</button>
+                        </div>
+
+                        <div class="caja-grafico" id="pruebaResumen">
+                            <p class="nota-procesos">Todavía no hay una prueba en curso.</p>
+                        </div>
+                        <div id="pruebaProgresoCaja" class="progreso-prueba" hidden>
+                            <div class="progreso-prueba-meta">
+                                <strong id="pruebaProgresoEstado">En espera</strong>
+                                <span id="pruebaProgresoPorcentaje">0%</span>
+                            </div>
+                            <div class="progreso-prueba-pista" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="pruebaProgresoBarra">
+                                <div class="progreso-prueba-relleno" id="pruebaProgresoRelleno"></div>
+                            </div>
+                            <p id="pruebaProgresoDetalle" class="nota-procesos">Sin prueba activa.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="barraPruebaMinimizada" class="barra-prueba-min" hidden>
+                    <div class="barra-prueba-texto">
+                        <strong id="barraPruebaTitulo">Prueba en curso</strong>
+                        <span id="barraPruebaDetalle" class="barra-prueba-detalle">Preparando...</span>
+                        <div class="progreso-prueba-pista progreso-prueba-pista-mini" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barraPruebaProgreso">
+                            <div class="progreso-prueba-relleno" id="barraPruebaProgresoRelleno"></div>
+                        </div>
+                        <div id="barraPruebaCulminacion" class="barra-prueba-culminacion" hidden aria-live="polite"></div>
+                    </div>
+                    <div class="barra-prueba-acciones">
+                        <button type="button" class="primary-button" id="btnDescargarInformeMini" hidden>Descargar informe Word</button>
+                        <button type="button" class="secondary-button" id="btnExpandirPanelPruebas">Ver resumen</button>
+                        <button type="button" class="secondary-button" id="btnCancelarPruebaMini" hidden>Cancelar</button>
+                        <button type="button" class="secondary-button btn-cerrar-barra-prueba" id="btnCerrarBarraPrueba" title="Ocultar esta barra">Cerrar</button>
+                    </div>
+                </div>
             </div>
 
             <!-- =========================
@@ -2553,7 +3056,9 @@
     crossorigin="anonymous">
 </script>
 <script src="/js/mensajes.js"></script>
-<script src="/js/app.js"></script>
+<!-- nicole estubo aqui -->
+<script src="/js/vendor/chart.umd.js"></script>
+<script src="/js/app.js?v=propuesta-doc-form-20251129d"></script>
 
 </body>
 

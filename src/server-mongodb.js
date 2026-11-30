@@ -20,6 +20,7 @@ const { comprobarRequisitosAvance, validarMotivoDevolucion } = require('./requis
 const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT } = require('./estados-ot');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const path = require('path');
+const { esSuperadmin, normalizarRolCuenta } = require('./superadmin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -34,7 +35,7 @@ app.use(helmet({
             scriptSrcAttr: ["'unsafe-inline'"],
             styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
             imgSrc: ["'self'", "data:"],
-            connectSrc: ["'self'"],
+            connectSrc: ["'self'", "https://cdn.jsdelivr.net"],
             objectSrc: ["'none'"],
             frameAncestors: ["'self'"],
             upgradeInsecureRequests: null
@@ -48,6 +49,80 @@ const configuracionSesion = crearConfiguracionSesion();
 // Permite reconocer que la página publicada usa una conexión segura.
 if (configuracionSesion.confiarProxy) app.set('trust proxy', 1);
 app.use(session(configuracionSesion.opciones));
+
+// nicole estubo aqui: mide la demora de cada API sin alterar la respuesta.
+const { registrarLlamadaApi, obtenerMapaApis } = require('./mapa-apis');
+const { obtenerMapaCpu, iniciarMuestreoCpu } = require('./mapa-cpu');
+const { obtenerMapaRecursos, iniciarMuestreoRecursos } = require('./mapa-recursos');
+const { registrarMuestra, obtenerMetricasProcesos, listarEventosHistorial } = require('./metricas-procesos');
+const { opcionesFechaDesdeQuery } = require('./fecha-historial');
+const {
+    listarEscenarios,
+    listarCatalogoPruebas,
+    obtenerEstadoPrueba,
+    iniciarPruebaCarga,
+    cancelarPruebaCarga,
+    obtenerPruebaParaInforme,
+    k6Disponible,
+    VUS_PERMITIDOS,
+    DURACIONES_PERMITIDAS,
+    UMBRALES
+} = require('./pruebas-carga');
+const {
+    listarPoliticasMonitoreo,
+    listarEvidenciasMonitoreo,
+    registrarEvidenciaMonitoreo
+} = require('./politicas-monitoreo');
+const { generarInformeGerencia } = require('./informe-pruebas');
+const { consultarTraficoDia } = require('./trafico-api-persistencia');
+const { ejecutarLimpiezaMonitoreo } = require('./limpieza-monitoreo');
+
+app.use('/api', (req, res, next) => {
+    const ruta = String(req.originalUrl || '').split('?')[0];
+
+    if (ruta.startsWith('/api/procesos/')) {
+        return next();
+    }
+
+    const inicio = process.hrtime.bigint();
+    const jsonOriginal = res.json.bind(res);
+
+    // nicole estubo aqui: guarda el mensaje real del error para el detalle.
+    res.json = body => {
+        if (
+            res.statusCode >= 400 &&
+            body &&
+            typeof body === 'object' &&
+            !Array.isArray(body)
+        ) {
+            if (typeof body.error === 'string') res.locals.mensajeError = body.error;
+            else if (typeof body.mensaje === 'string') res.locals.mensajeError = body.mensaje;
+            else if (typeof body.message === 'string') res.locals.mensajeError = body.message;
+            if (typeof body.codigo === 'string') res.locals.codigoError = body.codigo;
+        }
+        return jsonOriginal(body);
+    };
+
+    res.on('finish', () => {
+        const duracionMs = Number(process.hrtime.bigint() - inicio) / 1e6;
+        registrarLlamadaApi({
+            metodo: req.method,
+            ruta,
+            estado: res.statusCode,
+            duracionMs
+        });
+        registrarMuestra({
+            metodo: req.method,
+            ruta,
+            estado: res.statusCode,
+            duracionMs,
+            mensaje: res.locals.mensajeError || null,
+            codigoError: res.locals.codigoError || null
+        });
+    });
+
+    next();
+});
 
 // Generación de tokens CSRF asociados a la sesión
 app.get('/api/csrf-token', (req, res) => {
@@ -259,6 +334,73 @@ app.post('/api/login', limitadorLogin, async (req, res) => {
     }
 });
 
+function urlBaseDesdeRequest(req) {
+    const host = req.get('host');
+    if (!host) {
+        const puerto = Number(process.env.PORT) || 3000;
+        return `http://127.0.0.1:${puerto}`;
+    }
+    const https = req.secure === true
+        || String(req.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https';
+    return `${https ? 'https' : 'http'}://${host}`;
+}
+
+function invalidarSesionLocal(req, res) {
+    req.session.destroy(error => {
+        if (error) console.error('❌ Error invalidando sesión inactiva:', error);
+    });
+    if (res) res.clearCookie('connect.sid');
+}
+
+async function evaluarSesion(req) {
+    if (!req.session?.user) {
+        return { activa: false, usuario: null, caduca: false };
+    }
+
+    const idUsuario = Number(req.session.user.id);
+    const usuario = Number.isSafeInteger(idUsuario)
+        ? await Usuario.findOne({ id_usuario: idUsuario })
+            .select('id_usuario nombres apellidos usuario rol estado version_sesion')
+            .lean()
+        : null;
+
+    const versionCuenta = usuario?.version_sesion ?? 0;
+    const versionSesion = req.session.versionSesion ?? 0;
+
+    if (!usuario || usuario.estado !== true ||
+        !Number.isSafeInteger(versionCuenta) || versionCuenta < 0 ||
+        !Number.isSafeInteger(versionSesion) || versionSesion < 0 ||
+        versionCuenta !== versionSesion) {
+        return { activa: false, usuario: null, caduca: true };
+    }
+
+    return { activa: true, usuario };
+}
+
+app.get('/api/sesion', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        const resultado = await evaluarSesion(req);
+        if (!resultado.activa) {
+            if (resultado.caduca) invalidarSesionLocal(req, res);
+            return res.json({ activa: false });
+        }
+
+        const usuarioBd = resultado.usuario;
+        const usuario = {
+            id: usuarioBd.id_usuario,
+            nombre: `${usuarioBd.nombres} ${usuarioBd.apellidos}`,
+            usuario: usuarioBd.usuario,
+            rol: usuarioBd.rol
+        };
+        req.session.user = usuario;
+        res.json({ activa: true, usuario });
+    } catch (error) {
+        console.error('❌ Error consultando la sesión:', error);
+        res.status(500).json({ error: 'No se pudo consultar la sesión' });
+    }
+});
+
 app.get('/api/perfil', async (req, res) => {
     try {
         const usuario = await obtenerCuentaSesionActiva(req, res);
@@ -299,37 +441,19 @@ app.post('/api/logout', (req, res) => {
 });
 
 async function obtenerCuentaSesionActiva(req, res) {
-    if (!req.session?.user) {
-        res.status(401).json({ error: 'Debes iniciar sesión' });
-        return null;
-    }
+    const resultado = await evaluarSesion(req);
+    if (resultado.activa) return resultado.usuario;
 
-    const idUsuario = Number(req.session.user.id);
-    const usuario = Number.isSafeInteger(idUsuario)
-        ? await Usuario.findOne({ id_usuario: idUsuario })
-            .select('id_usuario nombres apellidos usuario rol estado version_sesion')
-            .lean()
-        : null;
-
-    const versionCuenta = usuario?.version_sesion ?? 0;
-    const versionSesion = req.session.versionSesion ?? 0;
-
-    if (!usuario || usuario.estado !== true ||
-        !Number.isSafeInteger(versionCuenta) || versionCuenta < 0 ||
-        !Number.isSafeInteger(versionSesion) || versionSesion < 0 ||
-        versionCuenta !== versionSesion) {
-        // Cerrar el acceso si la cuenta o la sesión ya no están activas.
-        req.session.destroy(error => {
-            if (error) console.error('❌ Error invalidando sesión inactiva:', error);
-        });
-        res.clearCookie('connect.sid');
+    if (resultado.caduca) {
+        invalidarSesionLocal(req, res);
         res.status(401).json({
             error: 'La sesión ya no está activa. Inicia sesión de nuevo.'
         });
         return null;
     }
 
-    return usuario;
+    res.status(401).json({ error: 'Debes iniciar sesión' });
+    return null;
 }
 
 async function auth(req, res, next) {
@@ -350,8 +474,16 @@ function permitirRoles(...rolesPermitidos) {
             if (!usuario) return;
 
             // Usar el rol vigente de la base de datos en las solicitudes protegidas.
-            const rolUsuario = usuario.rol.toLowerCase();
-            const rolesNormalizados = rolesPermitidos.map(rol => rol.toLowerCase());
+            const rolUsuario = normalizarRolCuenta(usuario.rol);
+            const rolesNormalizados = rolesPermitidos
+                .flat()
+                .map(rol => normalizarRolCuenta(rol))
+                .filter(Boolean);
+
+            if (esSuperadmin(rolUsuario)) {
+                req.session.user.rol = usuario.rol;
+                return next();
+            }
 
             if (!rolesNormalizados.includes(rolUsuario)) {
                 return res.status(403).json({
@@ -367,6 +499,239 @@ function permitirRoles(...rolesPermitidos) {
         }
     };
 }
+
+// nicole estubo aqui
+app.get('/api/procesos/mapa', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(obtenerMapaApis());
+});
+
+app.get('/api/procesos/cpu', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(obtenerMapaCpu());
+});
+
+app.get('/api/procesos/metricas', permitirRoles('administrador'), async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        const metricas = await obtenerMetricasProcesos({
+            OrdenTrabajo,
+            LogOT,
+            mapaCpu: obtenerMapaCpu(),
+            mapaRecursos: obtenerMapaRecursos()
+        });
+        res.json(metricas);
+    } catch (error) {
+        console.error('❌ Error leyendo métricas de procesos:', error);
+        res.status(500).json({
+            error: 'No se pudieron calcular las métricas del sistema'
+        });
+    }
+});
+
+// nicole estubo aqui: panel de pruebas de capacidad
+app.get('/api/procesos/pruebas', permitirRoles('administrador'), async (req, res) => {
+    const k6 = await k6Disponible();
+    res.set('Cache-Control', 'no-store');
+    const catalogo = listarCatalogoPruebas();
+    res.json({
+        modulos: catalogo.modulos,
+        escenarios: catalogo.escenarios,
+        rolesEjecucion: catalogo.rolesEjecucion,
+        rolEjecucionPorDefecto: catalogo.rolEjecucionPorDefecto,
+        propuestasCapacidad: catalogo.propuestasCapacidad,
+        vus: VUS_PERMITIDOS,
+        vusLibres: catalogo.vusLibres,
+        vusDocumento: catalogo.vusDocumento,
+        duraciones: DURACIONES_PERMITIDAS,
+        duracionesLibres: catalogo.duracionesLibres,
+        duracionDocumento: catalogo.duracionDocumento,
+        umbrales: UMBRALES,
+        k6,
+        estado: obtenerEstadoPrueba()
+    });
+});
+
+app.get('/api/procesos/pruebas/estado', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(obtenerEstadoPrueba());
+});
+
+app.post('/api/procesos/pruebas/ejecutar', permitirRoles('administrador'), async (req, res) => {
+    const baseUrl = urlBaseDesdeRequest(req);
+    const resultado = await iniciarPruebaCarga({
+        baseUrl,
+        cookie: req.headers.cookie || '',
+        escenarioId: req.body?.escenarioId,
+        vus: Number(req.body?.vus),
+        duracionSegundos: Number(req.body?.duracionSegundos),
+        motor: req.body?.motor || 'auto',
+        ventanaConsola: req.body?.ventanaConsola !== false,
+        rolEjecutar: req.body?.rolEjecutar || 'administrador',
+        propuestaCapacidadId: req.body?.propuestaCapacidadId || null,
+        loteCapacidadId: req.body?.loteCapacidadId || null,
+        volumenOtPrueba: req.body?.volumenOtPrueba ?? null
+    });
+
+    if (!resultado.ok) {
+        return res.status(resultado.estadoHttp || 400).json({
+            error: resultado.error
+        });
+    }
+
+    res.status(202).json(resultado.prueba);
+});
+
+app.get('/api/procesos/pruebas/informe', permitirRoles('administrador'), async (req, res) => {
+    try {
+        const prueba = obtenerPruebaParaInforme();
+        if (!prueba) {
+            return res.status(404).json({
+                error:
+                    'No hay una prueba finalizada para exportar. En el panel de pruebas ejecute un test, espere a que termine y vuelva a intentar.'
+            });
+        }
+
+        let metricasResumen = null;
+        let integridadPostPrueba = null;
+        try {
+            const metricas = await obtenerMetricasProcesos({
+                OrdenTrabajo,
+                LogOT,
+                mapaCpu: obtenerMapaCpu(),
+                mapaRecursos: obtenerMapaRecursos()
+            });
+            metricasResumen = metricas.resumen || null;
+            integridadPostPrueba = metricas.integridad || null;
+        } catch {
+            // El informe puede generarse sin métricas en vivo.
+        }
+
+        const documento = await generarInformeGerencia({
+            prueba,
+            escenarioId: prueba.escenarioId,
+            responsable: req.session?.user?.usuario || req.session?.user?.nombre || 'administrador',
+            baseUrl: urlBaseDesdeRequest(req),
+            metricasResumen,
+            integridadPostPrueba
+        });
+
+        const formato = String(req.query.formato || 'docx').toLowerCase();
+        if (formato === 'json') {
+            res.set('Cache-Control', 'no-store');
+            return res.json({
+                nombreArchivo: documento.nombreArchivo,
+                ...documento.payload
+            });
+        }
+
+        res.set('Cache-Control', 'no-store');
+        res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        res.set(
+            'Content-Disposition',
+            `attachment; filename="${documento.nombreArchivo}"`
+        );
+        res.send(documento.docx);
+    } catch (error) {
+        console.error('❌ Error generando informe de prueba:', error);
+        res.status(500).json({
+            error: 'No se pudo generar el informe. Revise que haya una prueba terminada y vuelva a intentar.'
+        });
+    }
+});
+
+app.post('/api/procesos/pruebas/cancelar', permitirRoles('administrador'), (req, res) => {
+    const resultado = cancelarPruebaCarga();
+    if (!resultado.ok) {
+        return res.status(409).json({ error: resultado.error });
+    }
+    res.json(resultado.prueba);
+});
+
+// nicole estubo aqui: políticas y evidencias 12.2 (solo web)
+app.get('/api/procesos/politicas', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({
+        ...listarPoliticasMonitoreo(),
+        evidencias: listarEvidenciasMonitoreo(20)
+    });
+});
+
+app.get('/api/procesos/evidencias', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { desde, hasta, limite } = opcionesFechaDesdeQuery(req.query);
+    res.json({
+        desde: desde || null,
+        hasta: hasta || null,
+        totalEnArchivo: listarEvidenciasMonitoreo({ limite: 500 }).length,
+        evidencias: listarEvidenciasMonitoreo({ desde, hasta, limite: limite || 100 })
+    });
+});
+
+app.post('/api/procesos/limpiar', permitirRoles('administrador'), async (req, res) => {
+    try {
+        const resultado = await ejecutarLimpiezaMonitoreo({
+            fecha: req.body?.fecha,
+            soloDia: req.body?.soloDia !== false
+        });
+        if (!resultado.ok) {
+            return res.status(409).json({ error: resultado.error });
+        }
+        res.json({
+            mensaje: 'Monitoreo limpio. Puede iniciar una nueva ronda de pruebas.',
+            detalle: resultado
+        });
+    } catch (error) {
+        console.error('❌ Error en limpieza de monitoreo:', error);
+        res.status(500).json({
+            error: 'No se pudo completar la limpieza del monitoreo'
+        });
+    }
+});
+
+app.get('/api/procesos/trafico-dia', permitirRoles('administrador'), async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        const datos = await consultarTraficoDia({
+            fecha: req.query?.fecha,
+            pagina: req.query?.pagina,
+            porPagina: req.query?.porPagina
+        });
+        res.json(datos);
+    } catch (error) {
+        console.error('❌ Error consultando tráfico del día:', error);
+        res.status(500).json({
+            error: 'No se pudo consultar el tráfico persistente del día'
+        });
+    }
+});
+
+app.get('/api/procesos/alertas', permitirRoles('administrador'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { desde, hasta, limite } = opcionesFechaDesdeQuery(req.query);
+    const alertas = listarEventosHistorial({ desde, hasta, limite: limite || 100 });
+    res.json({
+        desde: desde || null,
+        hasta: hasta || null,
+        alertas
+    });
+});
+
+app.post('/api/procesos/evidencias', permitirRoles('administrador'), (req, res) => {
+    const prueba = obtenerEstadoPrueba();
+    const registro = registrarEvidenciaMonitoreo({
+        titulo: req.body?.titulo,
+        fase: req.body?.fase,
+        nivel: req.body?.nivel,
+        detalle: req.body?.detalle,
+        responsable: req.session?.user?.usuario || 'administrador',
+        prueba: prueba?.estado && prueba.estado !== 'idle' ? prueba : req.body?.prueba || null
+    });
+    res.status(201).json(registro);
+});
+
+iniciarMuestreoCpu();
+iniciarMuestreoRecursos();
 
 app.get('/api/protegida', auth, (req, res) => {
 
@@ -975,7 +1340,11 @@ async function almacenarArchivoOT(ot, archivo, categoria, idUsuario, session) {
     return id_archivo;
 }
 
-app.post('/api/ordenes-trabajo/:id/archivos', permitirRoles('cotizador'), recibirArchivoOT, async (req, res) => {
+app.post(
+    '/api/ordenes-trabajo/:id/archivos',
+    permitirRoles('administrador', 'cotizador'),
+    recibirArchivoOT,
+    async (req, res) => {
     const idOT = Number(req.params.id);
     if (!Number.isSafeInteger(idOT) || idOT <= 0) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
     const archivo = validarArchivoOT(req.get('x-file-name'), req.body);
@@ -1000,7 +1369,10 @@ app.post('/api/ordenes-trabajo/:id/archivos', permitirRoles('cotizador'), recibi
     }
 });
 
-app.get('/api/ordenes-trabajo/:id/archivos', permitirRoles(...rolesLecturaArchivosOT), async (req, res) => {
+app.get(
+    '/api/ordenes-trabajo/:id/archivos',
+    permitirRoles('administrador', 'cotizador', 'diseñador', 'maquinista'),
+    async (req, res) => {
     const idOT = Number(req.params.id);
     if (!Number.isSafeInteger(idOT) || idOT <= 0) return res.status(404).json({ error: 'Orden de trabajo no encontrada' });
     try {
@@ -1017,7 +1389,10 @@ app.get('/api/ordenes-trabajo/:id/archivos', permitirRoles(...rolesLecturaArchiv
     }
 });
 
-app.get('/api/ordenes-trabajo/:id/archivos/:idArchivo', permitirRoles(...rolesLecturaArchivosOT), async (req, res) => {
+app.get(
+    '/api/ordenes-trabajo/:id/archivos/:idArchivo',
+    permitirRoles('administrador', 'cotizador', 'diseñador', 'maquinista'),
+    async (req, res) => {
     const idOT = Number(req.params.id);
     const idArchivo = Number(req.params.idArchivo);
     if (![idOT, idArchivo].every(id => Number.isSafeInteger(id) && id > 0)) {
@@ -2082,8 +2457,8 @@ app.get('/api/ordenes-trabajo/historial-disenador',
     async (req, res) => {
         try {
             const idUsuario = req.session.user.id;
-
-            const ordenes = await OrdenTrabajo.aggregate([
+            const rolUsuario = req.session.user.rol.toLowerCase();
+            const etapas = [
                 {
                     $match: {
                         estado: { $in: estadosHistorialOT }
@@ -2096,12 +2471,18 @@ app.get('/api/ordenes-trabajo/historial-disenador',
                         foreignField: 'id_ot',
                         as: 'logs'
                     }
-                },
-                {
+                }
+            ];
+            if (!esSuperadmin(rolUsuario)) {
+                etapas.push({
                     $match: {
                         'logs.id_usuario': idUsuario
                     }
-                },
+                });
+            }
+
+            const ordenes = await OrdenTrabajo.aggregate([
+                ...etapas,
                 {
                     $lookup: {
                         from: Cotizacion.collection.name,
@@ -2288,8 +2669,8 @@ app.get('/api/ordenes-trabajo/historial-maquinista',
     async (req, res) => {
         try {
             const idUsuario = req.session.user.id;
-
-            const ordenes = await OrdenTrabajo.aggregate([
+            const rolUsuario = req.session.user.rol.toLowerCase();
+            const etapas = [
                 {
                     $match: {
                         estado: { $in: estadosHistorialOT }
@@ -2302,12 +2683,18 @@ app.get('/api/ordenes-trabajo/historial-maquinista',
                         foreignField: 'id_ot',
                         as: 'logs'
                     }
-                },
-                {
+                }
+            ];
+            if (!esSuperadmin(rolUsuario)) {
+                etapas.push({
                     $match: {
                         'logs.id_usuario': idUsuario
                     }
-                },
+                });
+            }
+
+            const ordenes = await OrdenTrabajo.aggregate([
+                ...etapas,
                 {
                     $lookup: {
                         from: Cotizacion.collection.name,
@@ -3191,16 +3578,18 @@ app.patch('/api/ordenes-trabajo/:id/estado',
             return res.status(400).json({ error: errorMotivo });
         }
 
-        const requisitoPendiente = await comprobarRequisitosAvance({
-            idOT,
-            idCotizacion: ot.id_cotizacion,
-            Cotizacion,
-            estadoActual: ot.estado,
-            estadoNuevo: estado_nuevo,
-            Diseno,
-            Impresion,
-            LogOT
-        });
+        const requisitoPendiente = esSuperadmin(rolUsuario)
+            ? null
+            : await comprobarRequisitosAvance({
+                idOT,
+                idCotizacion: ot.id_cotizacion,
+                Cotizacion,
+                estadoActual: ot.estado,
+                estadoNuevo: estado_nuevo,
+                Diseno,
+                Impresion,
+                LogOT
+            });
         if (requisitoPendiente) {
             return res.status(400).json({ error: requisitoPendiente });
         }
@@ -3296,9 +3685,36 @@ async function iniciarServidor() {
             actualizarPrioridades();
         }, 60 * 1000);
 
+        const intervaloCorreo = Number(process.env.MONITOREO_EMAIL_INTERVAL_MS);
+        if (intervaloCorreo > 0) {
+            setInterval(() => {
+                obtenerMetricasProcesos({
+                    OrdenTrabajo,
+                    LogOT,
+                    mapaCpu: obtenerMapaCpu(),
+                    mapaRecursos: obtenerMapaRecursos()
+                }).catch(error => {
+                    console.error('❌ Correo periódico monitoreo:', error.message);
+                });
+            }, intervaloCorreo);
+        }
+
         app.listen(PORT, () => {
             console.log(`🚀 Servidor ejecutándose en el puerto ${PORT}`);
             console.log('🍃 Base de datos: MongoDB');
+            try {
+                const { estadoConfiguracionCorreo } = require('./alertas-email-monitoreo');
+                const correo = estadoConfiguracionCorreo();
+                if (correo.destinatarios) {
+                    console.log(
+                        correo.habilitado
+                            ? `📧 Alertas correo: activas (${correo.destinatarios} destinatario(s))`
+                            : '📧 Alertas correo: destinatario definido; complete SMTP en .env'
+                    );
+                }
+            } catch {
+                // Opcional
+            }
         });
 
     } catch (error) {

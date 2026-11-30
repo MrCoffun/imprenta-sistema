@@ -21,9 +21,14 @@ const estadosActivosPorRol = new Map([
 ]);
 
 function permiteCambiarEstadoOT(rol, estadoActual, estadoNuevo) {
+    const rolNormal = String(rol || '').toLowerCase();
     const origen = estadoActual === 'Finalizada conforme' ? 'Finalizada' : estadoActual;
-    const roles = transicionesOT[origen]?.[estadoNuevo];
-    return Array.isArray(roles) && roles.includes(rol);
+    const transicion = transicionesOT[origen]?.[estadoNuevo];
+    if (rolNormal === 'administrador') {
+        return Array.isArray(transicion);
+    }
+    const roles = transicion;
+    return Array.isArray(roles) && roles.includes(rolNormal);
 }
 
 module.exports = { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT };
