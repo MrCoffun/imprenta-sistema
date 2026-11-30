@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Informe K6 — Equipo 100 / 500 / 1000</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5b6775;
+      --line: #d5dde6;
+      --paper: #f4f6f8;
+      --card: #fff;
+      --brand: #1f4e79;
+      --ok: #1b7a4a;
+      --ok-bg: #e7f6ee;
+      --warn: #9a4d00;
+      --warn-bg: #fff3e0;
+      --bad: #b42318;
+      --bad-bg: #fdecea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Calibri, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1140px; margin: 0 auto; padding: 28px 20px 64px; }
+    header {
+      background: var(--brand);
+      color: #fff;
+      border-radius: 12px;
+      padding: 28px 32px;
+      margin-bottom: 18px;
+    }
+    header h1 { margin: 0 0 8px; font-size: 1.55rem; }
+    header p { margin: 0; opacity: .92; }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .meta div {
+      background: rgba(255,255,255,.12);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .meta span {
+      display: block;
+      font-size: 11px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      opacity: .8;
+    }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .pill {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .ok { background: var(--ok-bg); color: var(--ok); }
+    .warn { background: var(--warn-bg); color: var(--warn); }
+    .bad { background: var(--bad-bg); color: var(--bad); }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.12rem; color: var(--brand); }
+    h3 { margin: 14px 0 8px; font-size: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #1f4e79; color: #fff; }
+    tr:nth-child(even) td { background: #f7f9fb; }
+    .num { text-align: right; white-space: nowrap; }
+    .pass { color: var(--ok); font-weight: 700; }
+    .fail { color: var(--bad); font-weight: 700; }
+    .muted { color: var(--muted); }
+    pre {
+      background: #15202b;
+      color: #e8eef5;
+      padding: 12px 14px;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 12.5px;
+    }
+    ul, ol { padding-left: 1.2rem; }
+    li { margin: 6px 0; }
+    .note {
+      background: #f5f8fb;
+      border-left: 4px solid #2b6cb0;
+      padding: 10px 12px;
+      border-radius: 0 8px 8px 0;
+      font-size: 13.5px;
+    }
+    .evidencia {
+      margin-top: 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0b1220;
+    }
+    .evidencia figcaption {
+      background: #eef3f8;
+      color: var(--ink);
+      padding: 8px 12px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--line);
+    }
+    .evidencia img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Informe rectificado — Prueba del equipo (100 / 500 / 1000)</h1>
+      <p>4 sesiones concurrentes: administrador, cotizador, diseñador y maquinista · script <code>equipo-concurrente.js</code></p>
+      <div class="meta">
+        <div><span>Entorno</span><strong>localhost:3003 · Atlas imprenta_dev</strong></div>
+        <div><span>Fecha</span><strong>2 nov 2026</strong></div>
+        <div><span>Actualizado con</span><strong>100 + 500 + 1000 OT</strong></div>
+        <div><span>Mongo estado↔historial</span><strong>100% en las tres</strong></div>
+      </div>
+    </header>
+
+    <div class="pills">
+      <span class="pill warn">100 OT: corto 30 s</span>
+      <span class="pill ok">500 OT: 10 min completo</span>
+      <span class="pill ok">1000 OT: 10 min completo</span>
+      <span class="pill ok">Latencias p95 &lt; 3 s en todas</span>
+      <span class="pill bad">Errores HTTP / técnicos fuera de umbral</span>
+    </div>
+
+    <section>
+      <h2>1. Comparativo de las tres corridas</h2>
+      <table>
+        <tr>
+          <th>Conjunto</th>
+          <th>Comando</th>
+          <th>Duración real</th>
+          <th>Estado de la medición</th>
+          <th>HTTP fail</th>
+          <th>Errores técnicos</th>
+          <th>Listado p95</th>
+          <th>Detalle p95</th>
+          <th>Estado p95</th>
+          <th>Mongo</th>
+        </tr>
+        <tr>
+          <td><strong>100 OT</strong></td>
+          <td><code>k6:equipo:corto</code></td>
+          <td class="num">30 s</td>
+          <td class="warn">Ejecutada (smoke corto)</td>
+          <td class="num fail">20.47%</td>
+          <td class="num fail">41.17%</td>
+          <td class="num pass">542 ms</td>
+          <td class="num pass">411 ms</td>
+          <td class="num pass">1.26 s</td>
+          <td class="pass">100/100</td>
+        </tr>
+        <tr>
+          <td><strong>500 OT</strong></td>
+          <td><code>k6:equipo:500</code></td>
+          <td class="num">10 min 4 s</td>
+          <td class="pass">Ejecutada completa</td>
+          <td class="num fail">17.24%</td>
+          <td class="num fail">27.77%</td>
+          <td class="num pass">818 ms</td>
+          <td class="num pass">352 ms</td>
+          <td class="num pass">963 ms</td>
+          <td class="pass">500/500</td>
+        </tr>
+        <tr>
+          <td><strong>1000 OT</strong></td>
+          <td><code>k6:equipo:1000</code></td>
+          <td class="num">10 min 3 s</td>
+          <td class="pass">Ejecutada completa</td>
+          <td class="num fail">17.34%</td>
+          <td class="num fail">28.54%</td>
+          <td class="num pass">1.13 s</td>
+          <td class="num pass">384 ms</td>
+          <td class="num pass">986 ms</td>
+          <td class="pass">1000/1000</td>
+        </tr>
+      </table>
+      <p class="note">
+        Nota: el archivo <code>resultado-equipo-100.txt</code> sigue siendo el
+        <strong>corto de 30 s</strong>. Las corridas largas válidas de carga son
+        <strong>500</strong> y <strong>1000</strong> (10 minutos cada una).
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Conjunto 100 — corto (30 s)</h2>
+      <p>
+        <strong>Run:</strong> <code>k6-equipo-1793651780250</code> ·
+        OT disponibles al inicio: 119 ·
+        4 VUs (1 por rol)
+      </p>
+      <h3>Umbrales</h3>
+      <table>
+        <tr><th>Métrica</th><th>Umbral</th><th class="num">Valor</th><th>Estado</th></tr>
+        <tr><td>errores_tecnicos</td><td>&lt; 5%</td><td class="num fail">41.17% (21/51)</td><td class="fail">NO</td></tr>
+        <tr><td>http_req_failed</td><td>&lt; 5%</td><td class="num fail">20.47% (43/210)</td><td class="fail">NO</td></tr>
+        <tr><td>tiempo_listado_ot p95</td><td>&lt; 3 s</td><td class="num pass">541.54 ms</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_detalle_ot p95</td><td>&lt; 3 s</td><td class="num pass">411.3 ms</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_actualizar_estado p95</td><td>&lt; 3 s</td><td class="num pass">1.26 s</td><td class="pass">SÍ</td></tr>
+      </table>
+      <h3>Volumen y latencias</h3>
+      <table>
+        <tr><th>Indicador</th><th class="num">Valor</th></tr>
+        <tr><td>HTTP requests</td><td class="num">210 (6.41 / s)</td></tr>
+        <tr><td>Iteraciones</td><td class="num">51</td></tr>
+        <tr><td>Operaciones completadas</td><td class="num">30 (0.92 / s)</td></tr>
+        <tr><td>Checks login</td><td class="num pass">153/153</td></tr>
+        <tr><td>Listado OT avg / p95</td><td class="num">334 ms / 542 ms</td></tr>
+        <tr><td>Detalle OT avg / p95</td><td class="num">263 ms / 411 ms</td></tr>
+        <tr><td>Historial logs avg / p95</td><td class="num">317 ms / 426 ms</td></tr>
+        <tr><td>Actualizar estado avg / p95</td><td class="num">619 ms / 1.26 s</td></tr>
+        <tr><td>Avance impresión avg / p95</td><td class="num">297 ms / 351 ms</td></tr>
+        <tr><td>Gestión usuarios avg / p95</td><td class="num">265 ms / 400 ms</td></tr>
+        <tr><td>HTTP duration p95 / máx</td><td class="num">816 ms / 1.31 s</td></tr>
+      </table>
+      <h3>Mongo</h3>
+      <pre>{ "ordenes_analizadas": 100, "coincidencias_exactas": 100, "porcentaje_coincidencia": "100.00%", "veredicto": "COINCIDENCIA 100% OK" }</pre>
+    </section>
+
+    <section>
+      <h2>3. Conjunto 500 — corrida completa (10 min) ★ principal</h2>
+      <p>
+        Sembró 381 OT nuevas (de 119 a 500). ·
+        Duración: <strong>10 m 3.7 s</strong> ·
+        CSV CPU: <code>cpu-ram-equipo-conjunto-500.csv</code> (118 muestras)
+      </p>
+
+      <h3>Umbrales</h3>
+      <table>
+        <tr><th>Métrica</th><th>Umbral</th><th class="num">Valor</th><th>Estado</th></tr>
+        <tr><td>errores_tecnicos</td><td>&lt; 5%</td><td class="num fail">27.77% (135/486)</td><td class="fail">NO</td></tr>
+        <tr><td>http_req_failed</td><td>&lt; 5%</td><td class="num fail">17.24% (379/2198)</td><td class="fail">NO</td></tr>
+        <tr><td>tiempo_listado_ot p95</td><td>&lt; 3 s</td><td class="num pass">818 ms</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_detalle_ot p95</td><td>&lt; 3 s</td><td class="num pass">352.39 ms</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_actualizar_estado p95</td><td>&lt; 3 s</td><td class="num pass">962.7 ms</td><td class="pass">SÍ</td></tr>
+      </table>
+
+      <h3>Volumen</h3>
+      <table>
+        <tr><th>Indicador</th><th class="num">Valor</th></tr>
+        <tr><td>HTTP requests</td><td class="num">2 198 (3.64 / s)</td></tr>
+        <tr><td>Iteraciones</td><td class="num">486 (0.80 / s)</td></tr>
+        <tr><td>Operaciones completadas</td><td class="num">351 (0.58 / s)</td></tr>
+        <tr><td>Checks login</td><td class="num pass">1 458 / 1 458 (100%)</td></tr>
+        <tr><td>Datos recibidos / enviados</td><td class="num">2.5 MB / 792 kB</td></tr>
+        <tr><td>Duración iteración p95</td><td class="num">6.26 s</td></tr>
+      </table>
+
+      <h3>Latencias por operación</h3>
+      <table>
+        <tr>
+          <th>Operación</th>
+          <th class="num">avg</th>
+          <th class="num">med</th>
+          <th class="num">p95</th>
+          <th class="num">máx</th>
+        </tr>
+        <tr>
+          <td>Listado OT</td>
+          <td class="num">490 ms</td><td class="num">447 ms</td>
+          <td class="num pass">818 ms</td><td class="num">1.38 s</td>
+        </tr>
+        <tr>
+          <td>Detalle OT</td>
+          <td class="num">216 ms</td><td class="num">195 ms</td>
+          <td class="num pass">352 ms</td><td class="num">656 ms</td>
+        </tr>
+        <tr>
+          <td>Historial / logs</td>
+          <td class="num">324 ms</td><td class="num">298 ms</td>
+          <td class="num pass">484 ms</td><td class="num">615 ms</td>
+        </tr>
+        <tr>
+          <td>Actualizar estado</td>
+          <td class="num">580 ms</td><td class="num">595 ms</td>
+          <td class="num pass">963 ms</td><td class="num">1.82 s</td>
+        </tr>
+        <tr>
+          <td>Avance impresión</td>
+          <td class="num">311 ms</td><td class="num">289 ms</td>
+          <td class="num pass">448 ms</td><td class="num">604 ms</td>
+        </tr>
+        <tr>
+          <td>Gestión usuarios</td>
+          <td class="num">214 ms</td><td class="num">195 ms</td>
+          <td class="num pass">354 ms</td><td class="num">480 ms</td>
+        </tr>
+        <tr>
+          <td>HTTP global</td>
+          <td class="num">369 ms</td><td class="num">297 ms</td>
+          <td class="num pass">792 ms</td><td class="num">1.82 s</td>
+        </tr>
+      </table>
+
+      <h3>CPU / memoria (Node, cada 5 s)</h3>
+      <table>
+        <tr><th>Métrica</th><th class="num">Mín</th><th class="num">Promedio</th><th class="num">p95</th><th class="num">Máx</th></tr>
+        <tr><td>CPU %</td><td class="num">0.00</td><td class="num">0.03</td><td class="num">0.13</td><td class="num">0.46</td></tr>
+        <tr><td>Working set (MB)</td><td class="num">77.92</td><td class="num">82.30</td><td class="num">83.57</td><td class="num">84.01</td></tr>
+        <tr><td>Memoria paginada (MB)</td><td class="num">101.19</td><td class="num">104.95</td><td class="num">106.36</td><td class="num">106.87</td></tr>
+      </table>
+
+      <h3>Mongo</h3>
+      <pre>{
+  "base": "imprenta_dev",
+  "ordenes_analizadas": 500,
+  "coincidencias_exactas": 500,
+  "porcentaje_coincidencia": "100.00%",
+  "discrepancias_encontradas": 0,
+  "sin_logs_registrados": 0,
+  "veredicto": "COINCIDENCIA 100% OK"
+}</pre>
+
+      <figure class="evidencia">
+        <figcaption>
+          Evidencia captura terminal — verificación Mongo conjunto <strong>500 OT</strong>
+          (500/500 coincidencias, 0 discrepancias, veredicto COINCIDENCIA 100% OK).
+          Archivos: <code>resultado-equipo-500.txt</code> · <code>cpu-ram-equipo-conjunto-500.csv</code>
+        </figcaption>
+        <img src="evidencias/mongo-verificacion-500.png" alt="Captura terminal: PRUEBA CONJUNTO 500 OT FINALIZADA con verificación Mongo 100%">
+      </figure>
+    </section>
+
+    <section>
+      <h2>4. Conjunto 1000 — corrida completa (10 min) ★ agregada</h2>
+      <p>
+        Duración: <strong>10 m 3.4 s</strong> ·
+        4 VUs (admin, cotizador, diseñador, maquinista) ·
+        CSV CPU: <code>cpu-ram-equipo-conjunto-1000.csv</code> (118 muestras)
+      </p>
+
+      <h3>Umbrales</h3>
+      <table>
+        <tr><th>Métrica</th><th>Umbral</th><th class="num">Valor</th><th>Estado</th></tr>
+        <tr><td>errores_tecnicos</td><td>&lt; 5%</td><td class="num fail">28.54% (135/473)</td><td class="fail">NO</td></tr>
+        <tr><td>http_req_failed</td><td>&lt; 5%</td><td class="num fail">17.34% (369/2127)</td><td class="fail">NO</td></tr>
+        <tr><td>tiempo_listado_ot p95</td><td>&lt; 3 s</td><td class="num pass">1.13 s</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_detalle_ot p95</td><td>&lt; 3 s</td><td class="num pass">383.79 ms</td><td class="pass">SÍ</td></tr>
+        <tr><td>tiempo_actualizar_estado p95</td><td>&lt; 3 s</td><td class="num pass">986.4 ms</td><td class="pass">SÍ</td></tr>
+      </table>
+
+      <h3>Volumen</h3>
+      <table>
+        <tr><th>Indicador</th><th class="num">Valor</th></tr>
+        <tr><td>HTTP requests</td><td class="num">2 127 (3.53 / s)</td></tr>
+        <tr><td>Iteraciones</td><td class="num">473 (0.78 / s)</td></tr>
+        <tr><td>Operaciones completadas</td><td class="num">338 (0.56 / s)</td></tr>
+        <tr><td>Checks login</td><td class="num pass">1 419 / 1 419 (100%)</td></tr>
+        <tr><td>Datos recibidos / enviados</td><td class="num">2.4 MB / 767 kB</td></tr>
+        <tr><td>Duración iteración p95</td><td class="num">6.35 s</td></tr>
+      </table>
+
+      <h3>Latencias por operación</h3>
+      <table>
+        <tr>
+          <th>Operación</th>
+          <th class="num">avg</th>
+          <th class="num">med</th>
+          <th class="num">p95</th>
+          <th class="num">máx</th>
+        </tr>
+        <tr>
+          <td>Listado OT</td>
+          <td class="num">668 ms</td><td class="num">616 ms</td>
+          <td class="num pass">1.13 s</td><td class="num">4.01 s</td>
+        </tr>
+        <tr>
+          <td>Detalle OT</td>
+          <td class="num">223 ms</td><td class="num">197 ms</td>
+          <td class="num pass">384 ms</td><td class="num">536 ms</td>
+        </tr>
+        <tr>
+          <td>Historial / logs</td>
+          <td class="num">342 ms</td><td class="num">299 ms</td>
+          <td class="num pass">511 ms</td><td class="num">613 ms</td>
+        </tr>
+        <tr>
+          <td>Actualizar estado</td>
+          <td class="num">587 ms</td><td class="num">598 ms</td>
+          <td class="num pass">986 ms</td><td class="num">1.41 s</td>
+        </tr>
+        <tr>
+          <td>Avance impresión</td>
+          <td class="num">318 ms</td><td class="num">294 ms</td>
+          <td class="num pass">457 ms</td><td class="num">601 ms</td>
+        </tr>
+        <tr>
+          <td>Gestión usuarios</td>
+          <td class="num">240 ms</td><td class="num">197 ms</td>
+          <td class="num pass">392 ms</td><td class="num">600 ms</td>
+        </tr>
+        <tr>
+          <td>HTTP global</td>
+          <td class="num">402 ms</td><td class="num">302 ms</td>
+          <td class="num pass">847 ms</td><td class="num">4.01 s</td>
+        </tr>
+      </table>
+
+      <h3>CPU / memoria (Node, cada 5 s)</h3>
+      <table>
+        <tr><th>Métrica</th><th class="num">Mín</th><th class="num">Promedio</th><th class="num">p95</th><th class="num">Máx</th></tr>
+        <tr><td>CPU %</td><td class="num">0.00</td><td class="num">0.04</td><td class="num">0.18</td><td class="num">0.33</td></tr>
+        <tr><td>Working set (MB)</td><td class="num">84.69</td><td class="num">85.65</td><td class="num">86.33</td><td class="num">86.36</td></tr>
+        <tr><td>Memoria paginada (MB)</td><td class="num">106.65</td><td class="num">107.41</td><td class="num">108.43</td><td class="num">108.43</td></tr>
+      </table>
+
+      <h3>Mongo</h3>
+      <pre>{
+  "base": "imprenta_dev",
+  "ordenes_analizadas": 1000,
+  "coincidencias_exactas": 1000,
+  "porcentaje_coincidencia": "100.00%",
+  "discrepancias_encontradas": 0,
+  "sin_logs_registrados": 0,
+  "veredicto": "COINCIDENCIA 100% OK"
+}</pre>
+
+      <figure class="evidencia">
+        <figcaption>
+          Evidencia captura terminal — verificación Mongo conjunto <strong>1000 OT</strong>
+          (1000/1000 coincidencias, 0 discrepancias, veredicto COINCIDENCIA 100% OK).
+          Archivos: <code>resultado-equipo-1000.txt</code> · <code>cpu-ram-equipo-conjunto-1000.csv</code>
+        </figcaption>
+        <img src="evidencias/mongo-verificacion-1000.png" alt="Captura terminal: PRUEBA CONJUNTO 1000 OT FINALIZADA con verificación Mongo 100%">
+      </figure>
+    </section>
+
+    <section>
+      <h2>5. Comparación 100 / 500 / 1000</h2>
+      <table>
+        <tr>
+          <th>Métrica</th>
+          <th class="num">100 (30 s)</th>
+          <th class="num">500 (10 min)</th>
+          <th class="num">1000 (10 min)</th>
+          <th>Lectura</th>
+        </tr>
+        <tr>
+          <td>HTTP fail</td>
+          <td class="num fail">20.47%</td>
+          <td class="num fail">17.24%</td>
+          <td class="num fail">17.34%</td>
+          <td>Se estabiliza ~17% en 500 y 1000</td>
+        </tr>
+        <tr>
+          <td>Errores técnicos</td>
+          <td class="num fail">41.17%</td>
+          <td class="num fail">27.77%</td>
+          <td class="num fail">28.54%</td>
+          <td>Similar entre 500 y 1000; lejos del 5%</td>
+        </tr>
+        <tr>
+          <td>Listado p95</td>
+          <td class="num pass">542 ms</td>
+          <td class="num pass">818 ms</td>
+          <td class="num pass">1.13 s</td>
+          <td>Crece con el tamaño del conjunto; sigue &lt; 3 s</td>
+        </tr>
+        <tr>
+          <td>Detalle p95</td>
+          <td class="num pass">411 ms</td>
+          <td class="num pass">352 ms</td>
+          <td class="num pass">384 ms</td>
+          <td>Estable</td>
+        </tr>
+        <tr>
+          <td>Actualizar estado p95</td>
+          <td class="num pass">1.26 s</td>
+          <td class="num pass">963 ms</td>
+          <td class="num pass">986 ms</td>
+          <td>Cumple en las tres</td>
+        </tr>
+        <tr>
+          <td>Ops completadas</td>
+          <td class="num">30</td>
+          <td class="num">351</td>
+          <td class="num">338</td>
+          <td>~0.56–0.58 ops/s en corridas de 10 min</td>
+        </tr>
+        <tr>
+          <td>CPU máx</td>
+          <td class="num muted">n/d</td>
+          <td class="num pass">0.46%</td>
+          <td class="num pass">0.33%</td>
+          <td>CPU no es el cuello de botella</td>
+        </tr>
+        <tr>
+          <td>Integridad Mongo</td>
+          <td class="num pass">100%</td>
+          <td class="num pass">100%</td>
+          <td class="num pass">100%</td>
+          <td>Estado OT = historial LogOT</td>
+        </tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>6. Conclusiones rectificadas</h2>
+      <ol>
+        <li>
+          <strong>Latencia:</strong> con 100, 500 y 1000 OT, listado/detalle/estado
+          cumplen el umbral de 3 s. El listado sí se nota más lento al pasar de 500 a 1000
+          (818 ms → 1.13 s p95), pero sigue dentro del límite.
+        </li>
+        <li>
+          <strong>Errores:</strong> el veredicto k6 es <span class="fail">FALLIDA</span>
+          por tasa de error (no por lentitud). En 1000: <strong>17.34%</strong> HTTP fail y
+          <strong>28.54%</strong> errores técnicos, casi igual que en 500.
+        </li>
+        <li>
+          <strong>Integridad:</strong> Mongo OK al 100% en 100, 500 y 1000.
+          En 1000: 1000/1000 coincidencias, 0 discrepancias.
+        </li>
+        <li>
+          <strong>Recursos:</strong> en 1000, CPU máx 0.33% y RAM ~85–86 MB.
+          No limitan la prueba.
+        </li>
+        <li>
+          <strong>Para el registro del equipo:</strong> con hasta 1000 OT las consultas/avances
+          cumplen tiempo y la integridad es correcta, pero la calidad funcional bajo
+          concurrencia de 4 roles <strong>no aprueba</strong> por errores HTTP/técnicos.
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>7. Evidencias</h2>
+      <ul>
+        <li><code>tests/k6/results/resultado-equipo-100.txt</code> (corto 30 s)</li>
+        <li><code>tests/k6/results/resultado-equipo-500.txt</code> (10 min completo)</li>
+        <li><code>tests/k6/results/resultado-equipo-1000.txt</code> (10 min completo)</li>
+        <li><code>tests/k6/results/cpu-ram-equipo-conjunto-500.csv</code></li>
+        <li><code>tests/k6/results/cpu-ram-equipo-conjunto-1000.csv</code></li>
+        <li><code>tests/k6/reportes/evidencias/mongo-verificacion-500.png</code></li>
+        <li><code>tests/k6/reportes/evidencias/mongo-verificacion-1000.png</code></li>
+        <li>Este informe: <code>tests/k6/reportes/informe-equipo-tres-corridas.html</code></li>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>

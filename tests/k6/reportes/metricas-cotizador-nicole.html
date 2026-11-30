@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Métricas — Cotizador Nicole</title>
+  <style>
+    :root {
+      --ink: #18212b;
+      --muted: #5d6b7a;
+      --line: #d7dee6;
+      --bg: #eef2f6;
+      --card: #ffffff;
+      --brand: #163a5f;
+      --ok: #157347;
+      --ok-soft: #e8f6ee;
+      --warn: #9a6700;
+      --warn-soft: #fff6e5;
+      --bad: #b42318;
+      --bad-soft: #fdeceb;
+      --accent: #2b6cb0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Calibri, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.4;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 18px 56px; }
+    header {
+      background: linear-gradient(135deg, #163a5f, #1f5f8b);
+      color: #fff;
+      border-radius: 14px;
+      padding: 26px 28px;
+      margin-bottom: 18px;
+    }
+    header h1 { margin: 0 0 6px; font-size: 1.55rem; }
+    header p { margin: 0; opacity: .92; }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .meta div {
+      background: rgba(255,255,255,.12);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .meta span {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      opacity: .8;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .kpi .value { font-size: 1.55rem; font-weight: 700; margin-top: 4px; }
+    .kpi .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .ok .value { color: var(--ok); }
+    .warn .value { color: var(--warn); }
+    .bad .value { color: var(--bad); }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--brand); }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; vertical-align: top; }
+    th { background: var(--brand); color: #fff; text-align: left; }
+    tr:nth-child(even) td { background: #f7fafc; }
+    .num { text-align: right; white-space: nowrap; }
+    .pass { color: var(--ok); font-weight: 700; }
+    .fail { color: var(--bad); font-weight: 700; }
+    .bars { display: grid; gap: 10px; }
+    .bar-row { display: grid; grid-template-columns: 120px 1fr 70px; gap: 10px; align-items: center; }
+    .bar-track {
+      height: 12px;
+      background: #e6edf4;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    .bar-fill.warn { background: #d97706; }
+    .bar-fill.bad { background: #dc2626; }
+    .bar-fill.ok { background: #16a34a; }
+    .note {
+      background: #f5f8fb;
+      border-left: 4px solid var(--accent);
+      padding: 10px 12px;
+      border-radius: 0 8px 8px 0;
+      font-size: 13.5px;
+    }
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .tag.ok { background: var(--ok-soft); color: var(--ok); }
+    .tag.warn { background: var(--warn-soft); color: var(--warn); }
+    .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Métricas de carga — Cotizador Nicole</h1>
+      <p>Fuente: <em>reporte-cotizador nicole.docx</em> · Flujo login → guardar cotización → aprobar/crear OT</p>
+      <div class="meta">
+        <div><span>Run ID</span><strong>k6-1793595756319</strong></div>
+        <div><span>Fecha</span><strong>2 nov 2026</strong></div>
+        <div><span>Entorno</span><strong>localhost:3003 · Atlas imprenta_dev</strong></div>
+        <div><span>Duración</span><strong>31 min 1 s</strong></div>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi ok">
+        <div class="label">Operaciones OK</div>
+        <div class="value">90/90</div>
+        <div class="hint">100% completadas</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">Errores HTTP</div>
+        <div class="value">0%</div>
+        <div class="hint">Sin 4xx/5xx ni timeouts</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">Guardar p95</div>
+        <div class="value">1.24 s</div>
+        <div class="hint">Umbral 3 s · CUMPLE</div>
+      </div>
+      <div class="kpi bad">
+        <div class="label">Aprobar p95</div>
+        <div class="value">5.52 s</div>
+        <div class="hint">Umbral 3 s · NO CUMPLE</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">CPU máx</div>
+        <div class="value">2.90%</div>
+        <div class="hint">No satura</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">RAM (WS)</div>
+        <div class="value">91→100 MB</div>
+        <div class="hint">+ ~9 MB en toda la prueba</div>
+      </div>
+    </div>
+
+    <section>
+      <h2>Veredicto</h2>
+      <p>
+        <span class="tag ok">Funcionalmente exitosa</span>
+        <span class="tag bad">FALLIDA por LENTITUD</span>
+      </p>
+      <p class="note">
+        k6 falló solo el umbral de <strong>aprobar/crear OT</strong> (p95 5.52 s &gt; 3 s).
+        Guardar cotización, errores, duplicados y cruce Mongo quedaron correctos.
+      </p>
+    </section>
+
+    <section>
+      <h2>1. Métricas por nivel de concurrencia</h2>
+      <table>
+        <tr>
+          <th>Nivel</th>
+          <th class="num">VUs</th>
+          <th class="num">Min</th>
+          <th class="num">Ops OK</th>
+          <th class="num">Ops/min</th>
+          <th class="num">Guardar avg</th>
+          <th class="num">Guardar p95</th>
+          <th class="num">Aprobar avg</th>
+          <th class="num">Aprobar p95</th>
+          <th class="num">Aprobar máx</th>
+          <th class="num">Errores</th>
+        </tr>
+        <tr>
+          <td>1 cotizador</td>
+          <td class="num">1</td><td class="num">10</td><td class="num">10/10</td><td class="num">1.00</td>
+          <td class="num">1.14 s</td><td class="num pass">1.72 s</td>
+          <td class="num">1.19 s</td><td class="num pass">1.45 s</td><td class="num">1.45 s</td>
+          <td class="num pass">0%</td>
+        </tr>
+        <tr>
+          <td>3 cotizadores</td>
+          <td class="num">3</td><td class="num">10</td><td class="num">30/30</td><td class="num">3.00</td>
+          <td class="num">1.13 s</td><td class="num pass">1.25 s</td>
+          <td class="num">2.27 s</td><td class="num fail">3.50 s</td><td class="num">3.52 s</td>
+          <td class="num pass">0%</td>
+        </tr>
+        <tr>
+          <td>5 cotizadores</td>
+          <td class="num">5</td><td class="num">10</td><td class="num">50/50</td><td class="num">5.00</td>
+          <td class="num">1.06 s</td><td class="num pass">1.23 s</td>
+          <td class="num">3.23 s</td><td class="num fail">5.55 s</td><td class="num">5.97 s</td>
+          <td class="num pass">0%</td>
+        </tr>
+        <tr>
+          <td><strong>Total</strong></td>
+          <td class="num">1→5</td><td class="num">31</td><td class="num"><strong>90/90</strong></td><td class="num">2.90</td>
+          <td class="num">—</td><td class="num"><strong>1.24 s</strong></td>
+          <td class="num">—</td><td class="num fail"><strong>5.52 s</strong></td><td class="num">5.97 s</td>
+          <td class="num pass"><strong>0%</strong></td>
+        </tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>2. Comparación visual — Aprobar p95 vs umbral 3 s</h2>
+      <div class="bars">
+        <div class="bar-row">
+          <div>1 VU</div>
+          <div class="bar-track"><div class="bar-fill ok" style="width:48%"></div></div>
+          <div class="num pass">1.45 s</div>
+        </div>
+        <div class="bar-row">
+          <div>3 VUs</div>
+          <div class="bar-track"><div class="bar-fill warn" style="width:100%"></div></div>
+          <div class="num fail">3.50 s</div>
+        </div>
+        <div class="bar-row">
+          <div>5 VUs</div>
+          <div class="bar-track"><div class="bar-fill bad" style="width:100%"></div></div>
+          <div class="num fail">5.55 s</div>
+        </div>
+      </div>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:13px;">
+        Escala relativa al umbral: 3 s = 100%. Con 3 y 5 cotizadores el p95 de aprobar supera el límite.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Guardar cotización (estable)</h2>
+      <div class="bars">
+        <div class="bar-row">
+          <div>1 VU p95</div>
+          <div class="bar-track"><div class="bar-fill ok" style="width:57%"></div></div>
+          <div class="num pass">1.72 s</div>
+        </div>
+        <div class="bar-row">
+          <div>3 VUs p95</div>
+          <div class="bar-track"><div class="bar-fill ok" style="width:42%"></div></div>
+          <div class="num pass">1.25 s</div>
+        </div>
+        <div class="bar-row">
+          <div>5 VUs p95</div>
+          <div class="bar-track"><div class="bar-fill ok" style="width:41%"></div></div>
+          <div class="num pass">1.23 s</div>
+        </div>
+      </div>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:13px;">
+        POST /api/cotizaciones se mantiene ~1.1–1.7 s en todos los niveles. Cumple el umbral de 3 s.
+      </p>
+    </section>
+
+    <section>
+      <h2>4. Resumen k6 (run completo)</h2>
+      <table>
+        <tr><th>Métrica</th><th>Valor</th></tr>
+        <tr><td>Flujo</td><td>login → POST /api/cotizaciones → PATCH /api/cotizaciones/:id/aprobar</td></tr>
+        <tr><td>Completadas</td><td>90 (2.90 / min, incluye pausas entre escenarios)</td></tr>
+        <tr><td>HTTP fallidos</td><td class="pass">0.00%</td></tr>
+        <tr><td>Errores técnicos</td><td class="pass">0.00%</td></tr>
+        <tr><td>JSON inválido / OT sin código / OT duplicado</td><td class="pass">0 / 0 / 0</td></tr>
+        <tr><td>Guardar p95</td><td class="pass">1.24 s (1 243 ms)</td></tr>
+        <tr><td>Aprobar p95</td><td class="fail">5.52 s (5 519 ms)</td></tr>
+        <tr><td>Promedio HTTP / máximo</td><td>1.22 s / 5.97 s</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>5. CPU y memoria (Node, cada 5 s · 368 muestras)</h2>
+      <table>
+        <tr><th>Métrica</th><th class="num">Mín</th><th class="num">Promedio</th><th class="num">p95</th><th class="num">Máx</th></tr>
+        <tr><td>CPU %</td><td class="num">0.00</td><td class="num">0.17</td><td class="num">1.01</td><td class="num">2.90</td></tr>
+        <tr><td>Working set (MB)</td><td class="num">91.50</td><td class="num">96.21</td><td class="num">99.84</td><td class="num">100.41</td></tr>
+        <tr><td>Memoria paginada (MB)</td><td class="num">101.70</td><td class="num">107.64</td><td class="num">111.59</td><td class="num">111.84</td></tr>
+      </table>
+      <h2 style="margin-top:16px;">Capturas min 0 / 5 / 10</h2>
+      <table>
+        <tr><th>Escenario</th><th class="num">Min</th><th class="num">CPU %</th><th class="num">WS MB</th><th class="num">Paged MB</th></tr>
+        <tr><td>1 VU</td><td class="num">0</td><td class="num">0.05</td><td class="num">91.50</td><td class="num">101.70</td></tr>
+        <tr><td>1 VU</td><td class="num">5</td><td class="num">0.31</td><td class="num">93.59</td><td class="num">104.16</td></tr>
+        <tr><td>1 VU</td><td class="num">10</td><td class="num">0.08</td><td class="num">93.55</td><td class="num">105.54</td></tr>
+        <tr><td>3 VUs</td><td class="num">0</td><td class="num">0.39</td><td class="num">93.89</td><td class="num">107.60</td></tr>
+        <tr><td>3 VUs</td><td class="num">5</td><td class="num">1.64</td><td class="num">98.47</td><td class="num">109.58</td></tr>
+        <tr><td>3 VUs</td><td class="num">10</td><td class="num">0.28</td><td class="num">98.20</td><td class="num">109.45</td></tr>
+        <tr><td>5 VUs</td><td class="num">0</td><td class="num">0.62</td><td class="num">98.86</td><td class="num">109.45</td></tr>
+        <tr><td>5 VUs</td><td class="num">5</td><td class="num">0.95</td><td class="num">98.45</td><td class="num">110.31</td></tr>
+        <tr><td>5 VUs</td><td class="num">10</td><td class="num">0.49</td><td class="num">94.62</td><td class="num">111.48</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>6. Integridad MongoDB</h2>
+      <table>
+        <tr><th>Chequeo</th><th>Resultado</th></tr>
+        <tr><td>Cotizaciones K6</td><td class="pass">90</td></tr>
+        <tr><td>Órdenes de trabajo</td><td class="pass">90</td></tr>
+        <tr><td>Cruce 1 cotización → 1 OT</td><td class="pass">true</td></tr>
+        <tr><td>Sin OT / más de una OT / no aprobadas</td><td class="pass">0 / 0 / 0</td></tr>
+        <tr><td>Códigos OT repetidos</td><td class="pass">0</td></tr>
+        <tr><td>Rango de códigos</td><td>COT-0049…COT-0138 · OT-0031…OT-0120</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>7. Lectura rápida de las métricas</h2>
+      <ul>
+        <li><strong>Correctitud:</strong> 90/90, 0 errores, 0 duplicados. El riesgo de conflicto en BD no apareció.</li>
+        <li><strong>Guardar:</strong> estable (~1.1 s) hasta 5 usuarios. Cumple SLA.</li>
+        <li><strong>Aprobar/crear OT:</strong> se degrada con la concurrencia (1.45 → 3.50 → 5.55 s p95). Cuello de botella en la transacción Mongo del contador de OT.</li>
+        <li><strong>Recursos:</strong> CPU &lt; 3% y RAM ~100 MB. No explican la lentitud.</li>
+        <li><strong>Conclusión:</strong> la funcionalidad soporta 1–5 cotizadores a 1 pedido/minuto sin errores; el SLA de 3 s en generar OT se cumple solo con 1 usuario.</li>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>

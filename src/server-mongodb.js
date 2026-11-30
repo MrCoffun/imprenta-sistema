@@ -11,7 +11,6 @@ const Diseno = require('./models/Diseno');
 const mongoose = require('mongoose');
 const crearConfiguracionSesion = require('./configuracion-sesion');
 const comprobarRequisitosAvance = require('./requisitos-avance-ot');
-
 const path = require('path');
 
 const app = express();
