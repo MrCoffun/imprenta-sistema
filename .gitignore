@@ -1,16 +1,21 @@
-@"
 node_modules/
 .env
+database/*.db
+database/*.db-wal
+database/*.db-shm
 .env.*
+!.env.example
 *.log
 
 sessions/
 tmp/
 temp/
+data/eventos-procesos.json
+data/evidencias-monitoreo.json
+data/ultima-prueba-capacidad.json
 
 .DS_Store
 Thumbs.db
 
 .vscode/
 .idea/
-"@ | Set-Content -Encoding UTF8 .gitignore
