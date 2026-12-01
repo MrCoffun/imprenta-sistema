@@ -95,6 +95,11 @@
         Dashboard
     </button>
 
+    <button class="menu-item" data-view="dashboard-cotizador" type="button">
+        <span aria-hidden="true">🏠</span>
+        Dashboard
+    </button>
+
     <!-- La administración de cuentas solo se muestra al Administrador. -->
     <button class="menu-item" data-view="usuarios" id="btnMenuUsuarios" type="button">
         <span>👤</span>
@@ -464,6 +469,33 @@
             </div>
 
 
+            <section id="view-dashboard-cotizador" class="view-hidden" aria-label="Resumen de órdenes de trabajo">
+                <p id="estadoResumenOTCotizador" role="status" hidden></p>
+                <div class="cards" id="indicadoresOTCotizador">
+                    <div class="card">
+                        <div class="card-icon" aria-hidden="true">🏭</div>
+                        <div>
+                            <span>Total de órdenes de trabajo</span>
+                            <strong id="resumenCotizadorTotalOT">—</strong>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-icon" aria-hidden="true">⚠️</div>
+                        <div>
+                            <span>Órdenes activas prioritarias</span>
+                            <strong id="resumenCotizadorPrioritarias">—</strong>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-icon" aria-hidden="true">🔴</div>
+                        <div>
+                            <span>Órdenes activas retrasadas</span>
+                            <strong id="resumenCotizadorRetrasadas">—</strong>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- =========================
                  COTIZACIONES
             ========================== -->
@@ -797,6 +829,8 @@
 
                     </div>
 
+
+                    <p id="avisoEdicionCotizacion" class="alert alert-warning" role="status" hidden></p>
 
                     <!-- INFORMACIÓN GENERAL -->
 
@@ -2527,6 +2561,13 @@
 
                             </div>
 
+                            <div class="card">
+                                <div class="card-icon" aria-hidden="true">👥</div>
+                                <div>
+                                    <span>Área responsable</span>
+                                    <strong id="detalleOTAreaResponsable">—</strong>
+                                </div>
+                            </div>
 
                             <div class="card">
 

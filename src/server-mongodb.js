@@ -8,7 +8,9 @@ const { normalizarRolOperativo, cambiarRolOperativo } = require('./roles-usuario
 const Cliente = require('./models/Cliente');
 const Tarifa = require('./models/Tarifa');
 const Cotizacion = require('./models/Cotizacion');
+const { guardarManoObraPendiente } = require('./mano-obra-cotizacion');
 const OrdenTrabajo = require('./models/OrdenTrabajo');
+const { resumenOTCotizador } = require('./resumen-ot-cotizador');
 const Contador = require('./models/Contador');
 const Diseno = require('./models/Diseno');
 const Archivo = require('./models/Archivo');
@@ -17,7 +19,7 @@ const { limiteArchivoOT, rolesLecturaArchivosOT, validarArchivoOT, validarDatosD
 const mongoose = require('mongoose');
 const crearConfiguracionSesion = require('./configuracion-sesion');
 const { comprobarRequisitosAvance, validarMotivoDevolucion } = require('./requisitos-avance-ot');
-const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT } = require('./estados-ot');
+const { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT, areaResponsableOT } = require('./estados-ot');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const path = require('path');
 const { esSuperadmin, normalizarRolCuenta } = require('./superadmin');
@@ -934,6 +936,15 @@ app.get('/api/dashboard',
     }
 );
 
+app.get('/api/dashboard/cotizador', permitirRoles('cotizador'), async (req, res) => {
+    try {
+        res.json(await resumenOTCotizador(OrdenTrabajo));
+    } catch (error) {
+        console.error('Error obteniendo el resumen de órdenes:', error.message);
+        res.status(500).json({ error: 'No se pudo cargar el resumen de órdenes.' });
+    }
+});
+
 
 /*
 ========================================
@@ -1548,24 +1559,14 @@ app.put('/api/cotizaciones/:id/propuesta-diseno',
                 });
             }
 
-            const total =
-                Number(cotizacion.costos.costo_produccion) +
-                manoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': manoObra,
-                        'costos.total': total,
-                        'costos.estado_evaluacion': 'Propuesta enviada',
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const total = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, manoObra, fechaHoraLima(), true
             );
+            if (total === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede enviar una propuesta de diseño para una cotización pendiente.'
+                });
+            }
 
             res.json({
                 mensaje:
@@ -1637,23 +1638,14 @@ app.patch('/api/cotizaciones/:id/modificar-mano-obra',
                 });
             }
 
-            const nuevoTotal =
-                Number(cotizacion.costos.costo_produccion) +
-                nuevaManoObra;
-
-            await Cotizacion.updateOne(
-                {
-                    id_cotizacion: idCotizacion,
-                    'costos.id_costo': cotizacion.costos.id_costo
-                },
-                {
-                    $set: {
-                        'costos.mano_obra_diseño': nuevaManoObra,
-                        'costos.total': nuevoTotal,
-                        'costos.fecha_actualizacion': fechaHoraLima()
-                    }
-                }
+            const nuevoTotal = await guardarManoObraPendiente(
+                Cotizacion, cotizacion, nuevaManoObra, fechaHoraLima()
             );
+            if (nuevoTotal === null) {
+                return res.status(409).json({
+                    error: 'Solo se puede modificar la mano de obra cuando la cotización está pendiente de aprobación.'
+                });
+            }
 
             res.json({
                 mensaje:
@@ -2975,7 +2967,7 @@ app.get('/api/ordenes-trabajo/:id',
 
         }
 
-        res.json(ot);
+        res.json({ ...ot, area_responsable: areaResponsableOT(ot.estado) });
 
     } catch (error) {
 

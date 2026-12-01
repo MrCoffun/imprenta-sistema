@@ -6,6 +6,7 @@ database/*.db-shm
 .env.*
 !.env.example
 *.log
+tests/k6/results/
 
 sessions/
 tmp/

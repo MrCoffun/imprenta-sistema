@@ -20,6 +20,23 @@ const estadosActivosPorRol = new Map([
     ['maquinista', ['En Impresión']]
 ]);
 
+const areasResponsablesOT = new Map([
+    ['Pendiente', 'Diseño'],
+    ['En Diseño', 'Diseño'],
+    ['En Impresión', 'Impresión'],
+    ['En Revisión', 'Revisión'],
+    ['Finalizada', 'Entrega'],
+    ['Entregada', 'Sin área activa']
+]);
+
+function normalizarEstadoOT(estado) {
+    return estado === 'Finalizada conforme' ? 'Finalizada' : estado;
+}
+
+function areaResponsableOT(estado) {
+    return areasResponsablesOT.get(normalizarEstadoOT(estado)) ?? 'No determinada';
+}
+
 function permiteCambiarEstadoOT(rol, estadoActual, estadoNuevo) {
     const rolNormal = String(rol || '').toLowerCase();
     const origen = estadoActual === 'Finalizada conforme' ? 'Finalizada' : estadoActual;
@@ -31,4 +48,4 @@ function permiteCambiarEstadoOT(rol, estadoActual, estadoNuevo) {
     return Array.isArray(roles) && roles.includes(rolNormal);
 }
 
-module.exports = { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT };
+module.exports = { estadosOT, estadosHistorialOT, estadosActivosPorRol, permiteCambiarEstadoOT, areaResponsableOT };

@@ -1,0 +1,76 @@
+P0: Prueba de carga — Cotizador: cotización y generación de OT
+P1: Registro de cotizaciones aprobadas y creación de órdenes de trabajo
+P2: Run IDk6-1793595756319
+P3: Fecha2 nov 2026
+P4: Entornolocalhost:3003 · Atlas imprenta_dev
+P5: Duración31 min 1 s
+P6: 90 / 90 operaciones OK 0% errores HTTP Mongo 1:1 · 0 OT duplicadas Aprobar p95 5.52 s · umbral 3 s
+P7: 1. Ficha — Registro del Equipo
+P8: 2. Métricas por nivel de concurrencia
+P9: Umbral k6: p95 < 3 000 ms. Guardar cumple en todos los niveles. Aprobar cumple con 1 VU y se degrada con 3 y 5 VUs.
+P10: 3. Resumen k6 (run completo)
+P11: 4. CPU y memoria (Node, cada 5 s)
+P12: Capturas al minuto 0, 5 y 10
+P13: El CPU no satura. La RAM sube poco (~9 MB). El retraso está en la transacción de aprobación, no en el proceso Node.
+P14: 5. Consulta MongoDB (fin de prueba)
+P15: {
+P16: "base": "imprenta_dev",
+P17: "runId": "k6-1793595756319",
+P18: "cotizaciones": 90,
+P19: "ordenes": 90,
+P20: "cruce_1_a_1": true,
+P21: "sin_ot": [],
+P22: "mas_de_una_ot": [],
+P23: "no_aprobadas": [],
+P24: "codigo_ot_repetido": []
+P25: }
+P26: Resultado: cada cotización K6 tiene exactamente una OT. Códigos COT-0049 … COT-0138 y OT-0031 … OT-0120 únicos.
+P27: 6. Lectura del resultado
+P28: Correctitud: 90 cotizaciones, 90 OT, 0 errores, 0 duplicados. El riesgo de conflicto en BD no se materializó.
+P29: Capacidad: guardar cotización es estable (~1.1 s) hasta 5 usuarios. Aprobar/crear OT se serializa: con 5 cotizadores el p95 llega a 5.5 s.
+P30: Recursos: CPU < 3% y RAM ~100 MB. No explican la lentitud.
+P31: Conclusión: la funcionalidad soporta 1, 3 y 5 cotizadores a 1 pedido/minuto sin errores. El SLA de 3 s en generar OT se cumple con 1 usuario y se pierde desde 3 usuarios concurrentes.
+P32: Comando usado
+P33: powershell -File scripts/k6/correr.ps1 -Rol cotizador -Tipo flujo -Cpu
+---TABLES---
+Table 0: 7x2
+  R0: ['Campo', 'Registro del Equipo']
+  R1: ['Funcionalidad crítica', 'Registro de cotizaciones y generación de órdenes de trabajo a partir de cotizaci']
+  R2: ['Escenario de carga', 'Pruebas progresivas con 1, 3 y 5 cotizadores concurrentes, 10 minutos por escena']
+  R3: ['Métricas seleccionadas', 'Tiempo de POST /api/cotizaciones (guardar); tiempo de PATCH /api/cotizaciones/:i']
+  R4: ['Valores observados', '90/90 completadas. HTTP fail 0.00%. Guardar p95 1.24 s (límite 3 s: cumple). Apr']
+  R5: ['Limitación o riesgos', 'Las escrituras simultáneas no produjeron conflictos ni códigos duplicados. El cu']
+  R6: ['Evidencia', 'Este reporte. Log: logs/k6-cotizador.log. CSV CPU/RAM: tests/k6/results/cpu-ram-']
+Table 1: 5x12
+  R0: ['Nivel', 'VUs', 'Min', 'Ops OK', 'Ops/min', 'Guardar avg', 'Guardar p95', 'Guardar máx', 'Aprobar avg', 'Aprobar p95', 'Aprobar máx', 'Errores']
+  R1: ['1 cotizador', '1', '10', '10/10', '1.00', '1.14 s', '1.72 s', '1.72 s', '1.19 s', '1.45 s', '1.45 s', '0%']
+  R2: ['3 cotizadores', '3', '10', '30/30', '3.00', '1.13 s', '1.25 s', '1.26 s', '2.27 s', '3.50 s', '3.52 s', '0%']
+  R3: ['5 cotizadores', '5', '10', '50/50', '5.00', '1.06 s', '1.23 s', '1.24 s', '3.23 s', '5.55 s', '5.97 s', '0%']
+  R4: ['Total', '1→5', '31', '90/90', '2.90', '—', '1.24 s', '—', '—', '5.52 s', '5.97 s', '0%']
+Table 2: 10x2
+  R0: ['Métrica', 'Valor']
+  R1: ['Flujo', 'login → POST /api/cotizaciones → PATCH /api/cotizaciones/:id/aprobar']
+  R2: ['Completadas', '90 (2.90 / min, incluye pausas entre escenarios)']
+  R3: ['HTTP fallidos', '0.00%']
+  R4: ['Errores técnicos', '0.00%']
+  R5: ['JSON inválido / OT sin código / OT duplicado', '0 / 0 / 0']
+  R6: ['Guardar p95', '1.24 s (1 243 ms)']
+  R7: ['Aprobar p95', '5.52 s (5 519 ms)']
+  R8: ['Promedio HTTP / máximo', '1.22 s / 5.97 s']
+  R9: ['Veredicto k6', 'FALLIDA por LENTITUD (solo el umbral de aprobar). Funcionalmente exitosa.']
+Table 3: 4x5
+  R0: ['Métrica', 'Mín', 'Promedio', 'p95', 'Máx']
+  R1: ['CPU %', '0.00', '0.17', '1.01', '2.90']
+  R2: ['Working set (MB)', '91.50', '96.21', '99.84', '100.41']
+  R3: ['Memoria paginada (MB)', '101.70', '107.64', '111.59', '111.84']
+Table 4: 10x5
+  R0: ['Escenario', 'Minuto', 'CPU %', 'Working set MB', 'Paged MB']
+  R1: ['1 VU', '0', '0.05', '91.50', '101.70']
+  R2: ['1 VU', '5', '0.31', '93.59', '104.16']
+  R3: ['1 VU', '10', '0.08', '93.55', '105.54']
+  R4: ['3 VUs', '0', '0.39', '93.89', '107.60']
+  R5: ['3 VUs', '5', '1.64', '98.47', '109.58']
+  R6: ['3 VUs', '10', '0.28', '98.20', '109.45']
+  R7: ['5 VUs', '0', '0.62', '98.86', '109.45']
+  R8: ['5 VUs', '5', '0.95', '98.45', '110.31']
+  R9: ['5 VUs', '10', '0.49', '94.62', '111.48']
