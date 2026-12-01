@@ -1,7 +1,7 @@
 const { extname } = require('node:path');
 
 const limiteArchivoOT = 8 * 1024 * 1024;
-const rolesLecturaArchivosOT = ['cotizador', 'diseñador', 'maquinista'];
+const rolesLecturaArchivosOT = ['administrador', 'cotizador', 'diseñador', 'maquinista'];
 const formatoPermitido = 'Selecciona un archivo JPG, PNG o PDF válido.';
 const formatos = new Map([
     ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],

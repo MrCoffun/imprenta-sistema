@@ -1,0 +1,115 @@
+---PARAS---
+0: Informe rectificado — Prueba del equipo (100 / 500 / 1000)
+1: 4 sesiones concurrentes: administrador, cotizador, diseñador y maquinista · script equipo-concurrente.js
+2: Entornolocalhost:3003 · Atlas imprenta_dev
+3: Fecha2 nov 2026
+4: Actualizado concorrida completa 500 OT (10 min)
+5: Mongo estado↔historial100% en 100 y 500
+6: 100 OT: corto 30 s (sí midió) 500 OT: 10 min completo (sí midió) 1000 OT: aún sin corrida válida Latencias p95 < 3 s en 100 y 500 Errores HTTP / técnicos fuera de umbral
+7: 1. Comparativo de las tres corridas
+8: Nota: el archivo resultado-equipo-100.txt corresponde al corto de 30 s sobre el conjunto de ~100/119 OT, no a una prueba de 10 minutos. La corrida larga de 100 OT falló antes por configuración de k6 (env anuló scenarios). La de 1000 falló al sembrar 
+9: 2. Conjunto 100 — corto (30 s)
+10: Run: k6-equipo-1793651780250 · OT disponibles al inicio: 119 · 4 VUs (1 por rol)
+11: Umbrales
+12: Volumen y latencias
+13: Mongo
+14: { "ordenes_analizadas": 100, "coincidencias_exactas": 100, "porcentaje_coincidencia": "100.00%", "veredicto": "COINCIDENCIA 100% OK" }
+15: 3. Conjunto 500 — corrida completa (10 min) ★ principal
+16: Sembró 381 OT nuevas (de 119 a 500). · Duración: 10 m 3.7 s · CSV CPU: cpu-ram-equipo-conjunto-500.csv (118 muestras)
+17: Umbrales
+18: Volumen
+19: Latencias por operación
+20: CPU / memoria (Node, cada 5 s)
+21: Mongo
+22: {
+23: "base": "imprenta_dev",
+24: "ordenes_analizadas": 500,
+25: "coincidencias_exactas": 500,
+26: "porcentaje_coincidencia": "100.00%",
+27: "discrepancias_encontradas": 0,
+28: "sin_logs_registrados": 0,
+29: "veredicto": "COINCIDENCIA 100% OK"
+30: }
+31: 4. Conjunto 1000 — aún sin medición
+32: Intento previo: falló al sembrar por validación de Cotizacion (fecha_requerida, hora_requerida, color, impresion).
+33: No existe resultado-equipo-1000.txt ni CSV de CPU/RAM de 1000.
+34: Hasta reparar el sembrado y correr npm run k6:equipo:1000, no hay métricas de carga para 1000 OT.
+35: 5. Comparación 100 (corto) vs 500 (10 min)
+36: 6. Conclusiones rectificadas
+37: Latencia: con 100 (corto) y 500 (10 min), listado/detalle/estado cumplen el umbral de 3 s. El sistema responde rápido aunque haya cientos de OT.
+38: Errores: el veredicto k6 es FALLIDA por tasa de error (no por lentitud). En 500: 17% HTTP fail y 28% errores técnicos. Causa probable: payload incompleto del cotizador + conflictos de estado entre roles.
+39: Integridad: Mongo OK al 100% en 100 y 500. No hay desfase entre estado de OT e historial.
+40: Recursos (500): CPU < 0.5% y RAM ~78–84 MB. No limitan la prueba.
+41: 1000: todavía no hay evidencia de carga. Hay que corregir el sembrado y volver a correr.
+42: Para el registro del equipo: se puede reportar que con 500 OT las consultas/avances cumplen tiempo, la integridad es correcta, pero la calidad funcional bajo concurrencia de 4 roles no aprueba por errores HTTP/técnicos.
+43: 7. Evidencias
+44: tests/k6/results/resultado-equipo-100.txt (corto 30 s)
+45: tests/k6/results/resultado-equipo-500.txt (10 min completo)
+46: tests/k6/results/cpu-ram-equipo-conjunto-500.csv
+47: Verificación Mongo impresa al final de cada corrida
+48: Este informe: tests/k6/reportes/informe-equipo-tres-corridas.html
+---TABLES---
+Table 0: 4x10
+  R0: ['Conjunto', 'Comando', 'Duración real', 'Estado de la medición', 'HTTP fail', 'Errores técnicos', 'Listado p95', 'Detalle p95', 'Estado p95', 'Mongo']
+  R1: ['100 OT', 'k6:equipo:corto', '30 s', 'Ejecutada (smoke corto)', '20.47%', '41.17%', '542 ms', '411 ms', '1.26 s', '100/100']
+  R2: ['500 OT', 'k6:equipo:500', '10 min 4 s', 'Ejecutada completa', '17.24%', '27.77%', '818 ms', '352 ms', '963 ms', '500/500']
+  R3: ['1000 OT', 'k6:equipo:1000', '—', 'No ejecutada', 'n/a', 'n/a', 'n/a', 'n/a', 'n/a', 'n/a']
+Table 1: 6x4
+  R0: ['Métrica', 'Umbral', 'Valor', 'Estado']
+  R1: ['errores_tecnicos', '< 5%', '41.17% (21/51)', 'NO']
+  R2: ['http_req_failed', '< 5%', '20.47% (43/210)', 'NO']
+  R3: ['tiempo_listado_ot p95', '< 3 s', '541.54 ms', 'SÍ']
+  R4: ['tiempo_detalle_ot p95', '< 3 s', '411.3 ms', 'SÍ']
+  R5: ['tiempo_actualizar_estado p95', '< 3 s', '1.26 s', 'SÍ']
+Table 2: 12x2
+  R0: ['Indicador', 'Valor']
+  R1: ['HTTP requests', '210 (6.41 / s)']
+  R2: ['Iteraciones', '51']
+  R3: ['Operaciones completadas', '30 (0.92 / s)']
+  R4: ['Checks login', '153/153']
+  R5: ['Listado OT avg / p95', '334 ms / 542 ms']
+  R6: ['Detalle OT avg / p95', '263 ms / 411 ms']
+  R7: ['Historial logs avg / p95', '317 ms / 426 ms']
+  R8: ['Actualizar estado avg / p95', '619 ms / 1.26 s']
+  R9: ['Avance impresión avg / p95', '297 ms / 351 ms']
+  R10: ['Gestión usuarios avg / p95', '265 ms / 400 ms']
+  R11: ['HTTP duration p95 / máx', '816 ms / 1.31 s']
+Table 3: 6x4
+  R0: ['Métrica', 'Umbral', 'Valor', 'Estado']
+  R1: ['errores_tecnicos', '< 5%', '27.77% (135/486)', 'NO']
+  R2: ['http_req_failed', '< 5%', '17.24% (379/2198)', 'NO']
+  R3: ['tiempo_listado_ot p95', '< 3 s', '818 ms', 'SÍ']
+  R4: ['tiempo_detalle_ot p95', '< 3 s', '352.39 ms', 'SÍ']
+  R5: ['tiempo_actualizar_estado p95', '< 3 s', '962.7 ms', 'SÍ']
+Table 4: 7x2
+  R0: ['Indicador', 'Valor']
+  R1: ['HTTP requests', '2 198 (3.64 / s)']
+  R2: ['Iteraciones', '486 (0.80 / s)']
+  R3: ['Operaciones completadas', '351 (0.58 / s)']
+  R4: ['Checks login', '1 458 / 1 458 (100%)']
+  R5: ['Datos recibidos / enviados', '2.5 MB / 792 kB']
+  R6: ['Duración iteración p95', '6.26 s']
+Table 5: 8x5
+  R0: ['Operación', 'avg', 'med', 'p95', 'máx']
+  R1: ['Listado OT', '490 ms', '447 ms', '818 ms', '1.38 s']
+  R2: ['Detalle OT', '216 ms', '195 ms', '352 ms', '656 ms']
+  R3: ['Historial / logs', '324 ms', '298 ms', '484 ms', '615 ms']
+  R4: ['Actualizar estado', '580 ms', '595 ms', '963 ms', '1.82 s']
+  R5: ['Avance impresión', '311 ms', '289 ms', '448 ms', '604 ms']
+  R6: ['Gestión usuarios', '214 ms', '195 ms', '354 ms', '480 ms']
+  R7: ['HTTP global', '369 ms', '297 ms', '792 ms', '1.82 s']
+Table 6: 4x5
+  R0: ['Métrica', 'Mín', 'Promedio', 'p95', 'Máx']
+  R1: ['CPU %', '0.00', '0.03', '0.13', '0.46']
+  R2: ['Working set (MB)', '77.92', '82.30', '83.57', '84.01']
+  R3: ['Memoria paginada (MB)', '101.19', '104.95', '106.36', '106.87']
+Table 7: 9x4
+  R0: ['Métrica', '100 (30 s)', '500 (10 min)', 'Lectura']
+  R1: ['HTTP fail', '20.47%', '17.24%', 'Sigue alto; baja un poco con más tiempo/datos']
+  R2: ['Errores técnicos', '41.17%', '27.77%', 'Mejora relativa, pero lejos del 5%']
+  R3: ['Listado p95', '542 ms', '818 ms', 'Sube con más OT, sigue < 3 s']
+  R4: ['Detalle p95', '411 ms', '352 ms', 'Estable / ligeramente mejor']
+  R5: ['Actualizar estado p95', '1.26 s', '963 ms', 'Cumple en ambos']
+  R6: ['Ops completadas', '30', '351', '~0.58–0.92 ops/s según ritmo del script']
+  R7: ['CPU máx', 'n/d (CSV vacío)', '0.46%', 'CPU no es el problema']
+  R8: ['Integridad Mongo', '100%', '100%', 'Estado OT = historial LogOT']

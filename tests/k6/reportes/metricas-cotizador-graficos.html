@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard métricas — Cotizador Nicole</title>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+  <style>
+    :root {
+      --ink: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --brand: #111827;
+      --ok: #16a34a;
+      --bad: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Calibri, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--line);
+      padding: 14px 28px;
+      display: flex;
+      gap: 22px;
+      flex-wrap: wrap;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .topbar .active { color: #111827; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 22px 18px 56px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .kpi .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .kpi .value { font-size: 1.5rem; font-weight: 750; margin-top: 4px; }
+    .kpi .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .ok .value { color: var(--ok); }
+    .bad .value { color: var(--bad); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px 18px 10px;
+      position: relative;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    }
+    .demo {
+      color: #16a34a;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .badge {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: #e8f8ee;
+      color: #15803d;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 750;
+    }
+    .card .sub {
+      margin: 2px 0 6px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .full { grid-column: 1 / -1; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-top: 8px;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th { background: #111827; color: #fff; }
+    tr:nth-child(even) td { background: #f9fafb; }
+    .num { text-align: right; white-space: nowrap; }
+    .pass { color: var(--ok); font-weight: 700; }
+    .fail { color: var(--bad); font-weight: 700; }
+    .footer-note {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span class="active">Cotizador Nicole</span>
+    <span>1 VU</span>
+    <span>3 VUs</span>
+    <span>5 VUs</span>
+    <span>Mongo 1:1</span>
+    <span>CPU / RAM</span>
+    <span>Run k6-1793595756319</span>
+  </div>
+
+  <div class="wrap">
+    <div class="kpis">
+      <div class="kpi ok">
+        <div class="label">Operaciones OK</div>
+        <div class="value">90/90</div>
+        <div class="hint">1 → 3 → 5 cotizadores</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">Errores HTTP</div>
+        <div class="value">0%</div>
+        <div class="hint">Sin 4xx/5xx</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">Guardar p95</div>
+        <div class="value">1.24 s</div>
+        <div class="hint">Umbral 3 s · cumple</div>
+      </div>
+      <div class="kpi bad">
+        <div class="label">Aprobar p95</div>
+        <div class="value">5.52 s</div>
+        <div class="hint">Umbral 3 s · no cumple</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">CPU máx</div>
+        <div class="value">2.90%</div>
+        <div class="hint">No satura</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label">RAM WS</div>
+        <div class="value">91→100</div>
+        <div class="hint">MB · +9 MB</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="demo">DATOS REALES DEL REPORTE</div>
+        <div class="badge">ApexCharts</div>
+        <h2>Latencia p95 por nivel</h2>
+        <p class="sub">Guardar cotización vs aprobar/crear OT</p>
+        <div id="chartLatencia"></div>
+      </div>
+
+      <div class="card">
+        <div class="demo">DATOS REALES DEL REPORTE</div>
+        <div class="badge">ApexCharts</div>
+        <h2>Operaciones por nivel</h2>
+        <p class="sub">Ops OK en cada escenario de 10 min</p>
+        <div id="chartOps"></div>
+      </div>
+
+      <div class="card">
+        <div class="demo">DATOS REALES DEL REPORTE</div>
+        <div class="badge">ApexCharts</div>
+        <h2>CPU durante la prueba</h2>
+        <p class="sub">Capturas al minuto 0, 5 y 10</p>
+        <div id="chartCpu"></div>
+      </div>
+
+      <div class="card">
+        <div class="demo">DATOS REALES DEL REPORTE</div>
+        <div class="badge">ApexCharts</div>
+        <h2>Memoria (Working Set)</h2>
+        <p class="sub">MB en minuto 0, 5 y 10 por escenario</p>
+        <div id="chartRam"></div>
+      </div>
+
+      <div class="card full">
+        <div class="demo">TABLA RESUMEN · REPORTE NICOLE</div>
+        <h2>Métricas por concurrencia</h2>
+        <p class="sub">Fuente: reporte-cotizador nicole.docx · run k6-1793595756319</p>
+        <table>
+          <tr>
+            <th>Nivel</th>
+            <th class="num">VUs</th>
+            <th class="num">Ops OK</th>
+            <th class="num">Ops/min</th>
+            <th class="num">Guardar p95</th>
+            <th class="num">Aprobar p95</th>
+            <th class="num">Aprobar máx</th>
+            <th class="num">Errores</th>
+          </tr>
+          <tr>
+            <td>1 cotizador</td>
+            <td class="num">1</td><td class="num">10/10</td><td class="num">1.00</td>
+            <td class="num pass">1.72 s</td>
+            <td class="num pass">1.45 s</td>
+            <td class="num">1.45 s</td>
+            <td class="num pass">0%</td>
+          </tr>
+          <tr>
+            <td>3 cotizadores</td>
+            <td class="num">3</td><td class="num">30/30</td><td class="num">3.00</td>
+            <td class="num pass">1.25 s</td>
+            <td class="num fail">3.50 s</td>
+            <td class="num">3.52 s</td>
+            <td class="num pass">0%</td>
+          </tr>
+          <tr>
+            <td>5 cotizadores</td>
+            <td class="num">5</td><td class="num">50/50</td><td class="num">5.00</td>
+            <td class="num pass">1.23 s</td>
+            <td class="num fail">5.55 s</td>
+            <td class="num">5.97 s</td>
+            <td class="num pass">0%</td>
+          </tr>
+          <tr>
+            <td><strong>Total</strong></td>
+            <td class="num">1→5</td><td class="num"><strong>90/90</strong></td><td class="num">2.90</td>
+            <td class="num"><strong>1.24 s</strong></td>
+            <td class="num fail"><strong>5.52 s</strong></td>
+            <td class="num">5.97 s</td>
+            <td class="num pass"><strong>0%</strong></td>
+          </tr>
+        </table>
+        <p class="footer-note">
+          Funcionalmente exitosa (90/90, Mongo 1:1, 0 duplicados).
+          k6 FALLIDA solo por lentitud en aprobar/crear OT desde 3 VUs.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const categorias = ['1 VU', '3 VUs', '5 VUs'];
+
+    new ApexCharts(document.querySelector('#chartLatencia'), {
+      chart: { type: 'area', height: 320, toolbar: { show: false }, fontFamily: 'Segoe UI, Arial, sans-serif' },
+      series: [
+        { name: 'Guardar p95 (s)', data: [1.72, 1.25, 1.23] },
+        { name: 'Aprobar p95 (s)', data: [1.45, 3.50, 5.55] },
+        { name: 'Umbral 3 s', data: [3, 3, 3] }
+      ],
+      colors: ['#22c55e', '#ef4444', '#94a3b8'],
+      stroke: { curve: 'smooth', width: [3, 3, 2], dashArray: [0, 0, 6] },
+      fill: {
+        type: 'gradient',
+        gradient: { shadeIntensity: 1, opacityFrom: 0.35, opacityTo: 0.05, stops: [0, 90, 100] }
+      },
+      dataLabels: { enabled: false },
+      xaxis: { categories: categorias },
+      yaxis: { title: { text: 'Segundos' }, min: 0, max: 6, tickAmount: 6 },
+      legend: { position: 'top' },
+      tooltip: { y: { formatter: (v) => `${v.toFixed(2)} s` } },
+      grid: { borderColor: '#e5e7eb' }
+    }).render();
+
+    new ApexCharts(document.querySelector('#chartOps'), {
+      chart: { type: 'bar', height: 320, toolbar: { show: false }, fontFamily: 'Segoe UI, Arial, sans-serif' },
+      series: [{ name: 'Ops OK', data: [10, 30, 50] }],
+      colors: ['#67e8f9', '#22c55e', '#facc15'],
+      plotOptions: {
+        bar: { distributed: true, borderRadius: 8, columnWidth: '42%' }
+      },
+      dataLabels: { enabled: true },
+      legend: { show: false },
+      xaxis: { categories: categorias },
+      yaxis: { title: { text: 'Operaciones' }, min: 0, max: 60, tickAmount: 6 },
+      tooltip: { y: { formatter: (v) => `${v} ops` } },
+      grid: { borderColor: '#e5e7eb' }
+    }).render();
+
+    new ApexCharts(document.querySelector('#chartCpu'), {
+      chart: { type: 'area', height: 300, toolbar: { show: false }, fontFamily: 'Segoe UI, Arial, sans-serif' },
+      series: [
+        { name: '1 VU', data: [0.05, 0.31, 0.08] },
+        { name: '3 VUs', data: [0.39, 1.64, 0.28] },
+        { name: '5 VUs', data: [0.62, 0.95, 0.49] }
+      ],
+      colors: ['#22c55e', '#f59e0b', '#3b82f6'],
+      stroke: { curve: 'smooth', width: 3 },
+      fill: {
+        type: 'gradient',
+        gradient: { shadeIntensity: 1, opacityFrom: 0.28, opacityTo: 0.04 }
+      },
+      dataLabels: { enabled: false },
+      xaxis: { categories: ['Min 0', 'Min 5', 'Min 10'] },
+      yaxis: { title: { text: 'CPU %' }, min: 0, max: 2, tickAmount: 4 },
+      legend: { position: 'top' },
+      tooltip: { y: { formatter: (v) => `${v.toFixed(2)} %` } },
+      grid: { borderColor: '#e5e7eb' }
+    }).render();
+
+    new ApexCharts(document.querySelector('#chartRam'), {
+      chart: { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'Segoe UI, Arial, sans-serif' },
+      series: [
+        { name: 'Min 0', data: [91.50, 93.89, 98.86] },
+        { name: 'Min 5', data: [93.59, 98.47, 98.45] },
+        { name: 'Min 10', data: [93.55, 98.20, 94.62] }
+      ],
+      colors: ['#67e8f9', '#86efac', '#c4b5fd'],
+      plotOptions: { bar: { borderRadius: 6, columnWidth: '55%' } },
+      dataLabels: { enabled: false },
+      xaxis: { categories: categorias },
+      yaxis: { title: { text: 'MB' }, min: 90, max: 102, tickAmount: 6 },
+      legend: { position: 'top' },
+      tooltip: { y: { formatter: (v) => `${v.toFixed(2)} MB` } },
+      grid: { borderColor: '#e5e7eb' }
+    }).render();
+  </script>
+</body>
+</html>

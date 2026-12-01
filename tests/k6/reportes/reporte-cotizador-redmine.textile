@@ -1,0 +1,112 @@
+h1. Prueba de carga — Cotizador: cotización y generación de OT
+
+Copia este contenido a un wiki o nota de Redmine (Textile).
+
+*Run ID:* k6-1793595756319
+*Fecha:* 2026-11-02
+*Entorno:* http://localhost:3003 (MongoDB Atlas, base @imprenta_dev@)
+*Herramienta:* k6 v2.2.0 — @tests/k6/roles/cotizador/flujo-ot.js@
+*Duración total:* 31 min 1 s
+*Comando:*
+
+<pre>
+cd C:\Users\aaguado\Desktop\imprendaNicole\imprenta-sistema
+powershell -File scripts/k6/correr.ps1 -Rol cotizador -Tipo flujo -Cpu
+</pre>
+
+h2. 1. Ficha — Registro del Equipo
+
+|_. Campo |_. Registro del Equipo |
+| *Funcionalidad crítica* | Registro de cotizaciones y generación de órdenes de trabajo a partir de cotizaciones aprobadas, mediante el rol *cotizador*. |
+| *Escenario de carga* | Pruebas progresivas con *1, 3 y 5 cotizadores concurrentes*, 10 minutos por escenario. Cada usuario registra *1 cotización por minuto* y genera su OT al aprobarla, con pedidos distintos. Niveles: operación individual vs. mayor demanda. |
+| *Métricas seleccionadas* | Tiempo de POST @/api/cotizaciones@ (guardar); tiempo de PATCH @/api/cotizaciones/:id/aprobar@ (aprobar y crear OT); operaciones completadas por minuto; % errores técnicos (4xx/5xx, timeout, JSON inválido); CPU y memoria del proceso Node; identificadores @OT-xxxx@ duplicados; cruce cotización–OT en MongoDB. |
+| *Valores observados / disponibles* | Ver tablas de la sección 2. *90/90* operaciones completadas. HTTP fail *0.00%*. Errores técnicos *0%*. Guardar p95 *1.24 s* (límite 3 s: OK). Aprobar p95 *5.52 s* (límite 3 s: no cumple a 5 VUs). CPU máx. *2.90%*. RAM (working set) *91.5 → 100.4 MB*. Mongo: 90 cotizaciones, 90 OT, cruce 1:1, *0 códigos OT repetidos*. |
+| *Limitación o riesgos identificados* | Las escrituras simultáneas *no produjeron conflictos ni códigos duplicados*. El cuello de botella está en *aprobar/crear OT*: el tiempo crece casi lineal con la concurrencia (~1.2 s con 1 VU, ~2.3 s con 3 VUs, ~3.2 s con 5 VUs) por la transacción Mongo del contador de OT. Guardar cotización se mantiene estable (~1.1 s). CPU y memoria no fueron el límite. |
+| *Evidencia que lo sustenta* | Reporte k6 (esta nota). Log del servidor: @logs/k6-cotizador.log@ (sin errores). CSV CPU/RAM: @tests/k6/results/cpu-ram-cotizador.csv@ (368 muestras / 5 s). Consulta Mongo run @k6-1793595756319@: cruce 1:1, sin OT huérfanas ni códigos repetidos. |
+
+h2. 2. Métricas por nivel de concurrencia
+
+|_. Nivel |_. VUs |_. Minutos |_. Operaciones OK |_. Ops/min |_. Guardar avg |_. Guardar p95 |_. Guardar máx |_. Aprobar avg |_. Aprobar p95 |_. Aprobar máx |_. Errores |
+| 1 cotizador | 1 | 10 | 10/10 | 1.00 | 1.14 s | 1.72 s | 1.72 s | 1.19 s | 1.45 s | 1.45 s | 0% |
+| 3 cotizadores | 3 | 10 | 30/30 | 3.00 | 1.13 s | 1.25 s | 1.26 s | 2.27 s | 3.50 s | 3.52 s | 0% |
+| 5 cotizadores | 5 | 10 | 50/50 | 5.00 | 1.06 s | 1.23 s | 1.24 s | 3.23 s | 5.55 s | 5.97 s | 0% |
+| *Total* | 1→5 | 31.0 | *90/90* | 2.90 | — | *1.24 s* | — | — | *5.52 s* | *5.97 s* | *0%* |
+
+p. Umbral k6 configurado: p95 < 3 000 ms. *Guardar cumple* en todos los niveles. *Aprobar cumple con 1 VU y se degrada con 3 y 5 VUs* (p95 3.50 s y 5.55 s).
+
+h2. 3. Resumen k6 (run completo)
+
+|_. Métrica |_. Valor |
+| Flujo | login → POST /api/cotizaciones → PATCH /api/cotizaciones/:id/aprobar |
+| Completadas | 90 (2.90 / min, incluye pausas entre escenarios) |
+| HTTP fallidos | 0.00% |
+| Errores técnicos | 0.00% |
+| JSON inválido | 0 |
+| OT sin código | 0 |
+| OT duplicado en respuestas (por VU) | 0 |
+| Guardar p95 | 1.24 s (1 243 ms) |
+| Aprobar p95 | 5.52 s (5 519 ms) |
+| Promedio HTTP | 1.22 s |
+| Máximo HTTP | 5.97 s (aprobar, 5 VUs) |
+| Veredicto k6 | FALLIDA por LENTITUD (solo umbral de aprobar p95 > 3 s). Funcionalmente exitosa. |
+
+h2. 4. CPU y memoria (proceso Node @server-mongodb.js@, cada 5 s)
+
+|_. Métrica |_. Mín |_. Promedio |_. p95 |_. Máx |
+| CPU % | 0.00 | 0.17 | 1.01 | 2.90 |
+| Working set (MB) | 91.50 | 96.21 | 99.84 | 100.41 |
+| Memoria paginada (MB) | 101.70 | 107.64 | 111.59 | 111.84 |
+
+h3. Capturas al minuto 0, 5 y 10 de cada escenario
+
+|_. Escenario |_. Minuto |_. CPU % |_. Working set MB |_. Paged MB |
+| 1 VU | 0 | 0.05 | 91.50 | 101.70 |
+| 1 VU | 5 | 0.31 | 93.59 | 104.16 |
+| 1 VU | 10 | 0.08 | 93.55 | 105.54 |
+| 3 VUs | 0 | 0.39 | 93.89 | 107.60 |
+| 3 VUs | 5 | 1.64 | 98.47 | 109.58 |
+| 3 VUs | 10 | 0.28 | 98.20 | 109.45 |
+| 5 VUs | 0 | 0.62 | 98.86 | 109.45 |
+| 5 VUs | 5 | 0.95 | 98.45 | 110.31 |
+| 5 VUs | 10 | 0.49 | 94.62 | 111.48 |
+
+p. El CPU no satura. La RAM sube poco (~9 MB). El retraso está en la base / transacción de aprobación, no en CPU del Node.
+
+h2. 5. Consulta MongoDB (fin de prueba)
+
+<pre>
+{
+  "base": "imprenta_dev",
+  "runId": "k6-1793595756319",
+  "cotizaciones": 90,
+  "ordenes": 90,
+  "cruce_1_a_1": true,
+  "sin_ot": [],
+  "mas_de_una_ot": [],
+  "no_aprobadas": [],
+  "codigo_ot_repetido": []
+}
+</pre>
+
+*Resultado:* cada cotización K6 tiene exactamente una OT. Códigos @COT-0049@ … @COT-0138@ y @OT-0031@ … @OT-0120@ únicos. No hubo espera por conflicto de clave duplicada.
+
+Para borrar estos datos de prueba:
+
+<pre>
+node scripts/k6/limpiar-datos-k6.js k6-1793595756319
+</pre>
+
+h2. 6. Lectura del resultado
+
+# *Correctitud:* 90 cotizaciones aprobadas, 90 OT, 0 errores HTTP, 0 duplicados. El riesgo de conflicto en BD *no se materializó* en este volumen.
+# *Capacidad / latencia:* guardar cotización es estable (~1.1 s) hasta 5 usuarios. Aprobar/crear OT se serializa: con 5 cotizadores el p95 llega a *5.5 s* (una OT espera a que terminen las otras transacciones).
+# *Recursos locales:* CPU < 3% y RAM ~100 MB. No explican la lentitud.
+# *Conclusión para la ficha:* la funcionalidad crítica *soporta* 1, 3 y 5 cotizadores a 1 pedido/minuto *sin errores*. El SLA de 3 s en *generar OT* se cumple con 1 usuario y *se pierde desde 3 usuarios concurrentes*.
+
+h2. 7. Archivos de evidencia
+
+* @tests/k6/results/resultado-cotizador.txt@
+* @tests/k6/results/ultimo-run.json@
+* @tests/k6/results/cpu-ram-cotizador.csv@
+* @logs/k6-cotizador.log@
+* Este documento: @tests/k6/reportes/reporte-cotizador-redmine.textile@

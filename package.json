@@ -5,10 +5,31 @@
   "main": "src/server-mongodb.js",
   "scripts": {
     "start": "node src/server-mongodb.js",
+    "start:k6-log": "node src/server-mongodb.js > logs/k6.log 2>&1",
     "check": "node --check src/server-mongodb.js && node --check src/mongodb.js && node --check src/configuracion-sesion.js && node --check src/requisitos-avance-ot.js && node --check public/js/app.js",
     "test": "node --test tests/*.test.js",
     "audit": "npm audit --audit-level=high",
-    "ci": "npm run check && npm test && npm run audit"
+    "ci": "npm run check && npm test && npm run audit",
+    "k6:preparar": "node scripts/k6/preparar-datos.js",
+    "k6:verificar": "node scripts/k6/verificar-cruce-mongo.js",
+    "k6:limpiar": "node scripts/k6/limpiar-datos-k6.js",
+    "k6:admin": "k6 run -e BASE_URL=http://localhost:3003 tests/k6/roles/admin/lecturas.js",
+    "k6:admin:corto": "k6 run -e BASE_URL=http://localhost:3003 -e K6_CORTO=1 tests/k6/roles/admin/lecturas.js",
+    "k6:cotizador": "k6 run -e BASE_URL=http://localhost:3003 tests/k6/roles/cotizador/lecturas.js",
+    "k6:cotizador:corto": "k6 run -e BASE_URL=http://localhost:3003 -e K6_CORTO=1 tests/k6/roles/cotizador/lecturas.js",
+    "k6:cotizador:flujo": "k6 run -e BASE_URL=http://localhost:3003 tests/k6/roles/cotizador/flujo-ot.js",
+    "k6:cotizador:flujo:corto": "k6 run -e BASE_URL=http://localhost:3003 -e K6_CORTO=1 tests/k6/roles/cotizador/flujo-ot.js",
+    "k6:disenador": "k6 run -e BASE_URL=http://localhost:3003 tests/k6/roles/disenador/lecturas.js",
+    "k6:disenador:corto": "k6 run -e BASE_URL=http://localhost:3003 -e K6_CORTO=1 tests/k6/roles/disenador/lecturas.js",
+    "k6:maquinista": "k6 run -e BASE_URL=http://localhost:3003 tests/k6/roles/maquinista/lecturas.js",
+    "k6:maquinista:corto": "k6 run -e BASE_URL=http://localhost:3003 -e K6_CORTO=1 tests/k6/roles/maquinista/lecturas.js",
+    "k6:equipo": "powershell -File scripts/k6/correr-equipo.ps1 -Cpu",
+    "k6:equipo:corto": "powershell -File scripts/k6/correr-equipo.ps1 -Corto -Cpu",
+    "k6:equipo:100": "powershell -File scripts/k6/correr-equipo.ps1 -Conjunto 100 -Cpu",
+    "k6:equipo:500": "powershell -File scripts/k6/correr-equipo.ps1 -Conjunto 500 -Cpu",
+    "k6:equipo:1000": "powershell -File scripts/k6/correr-equipo.ps1 -Conjunto 1000 -Cpu",
+    "k6:equipo:verificar": "node scripts/k6/verificar-consistencia-ot-historial.js",
+    "mail:apis-lentas": "node scripts/enviar-apis-lentas.js"
   },
   "keywords": [],
   "author": "",
@@ -16,11 +37,14 @@
   "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "chart.js": "^4.4.8",
+    "docx": "^9.16.2",
     "dotenv": "^18.0.8",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
-    "mongoose": "^9.11.2"
+    "mongoose": "^9.11.4",
+    "nodemailer": "^10.6.2"
   }
 }
