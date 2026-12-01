@@ -27,6 +27,11 @@ test('valida el nombre y los datos del diseño antes de guardar', () => {
     assert.equal(validarDatosDisenoArchivo('', ''), null);
 });
 
-test('la consulta de archivos se reserva a los roles operativos de CU-13', () => {
-    assert.deepEqual(rolesLecturaArchivosOT, ['cotizador', 'diseñador', 'maquinista']);
+test('la consulta de archivos incluye superadmin y roles operativos de CU-13', () => {
+    assert.deepEqual(rolesLecturaArchivosOT, [
+        'administrador',
+        'cotizador',
+        'diseñador',
+        'maquinista'
+    ]);
 });
