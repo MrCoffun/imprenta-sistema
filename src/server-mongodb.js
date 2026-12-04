@@ -3035,6 +3035,15 @@ app.patch('/api/cotizaciones/:id/aprobar',
                     throw error;
                 }
 
+                if (cotizacion.estado !== 'Pendiente' ||
+                    cotizacion.costos?.estado_evaluacion !== 'Propuesta enviada') {
+                    const error = new Error(
+                        'Solo se puede aprobar una cotización pendiente con una propuesta de mano de obra enviada'
+                    );
+                    error.status = 400;
+                    throw error;
+                }
+
                 const otExistente = await OrdenTrabajo.findOne({
                     id_cotizacion: idCotizacion
                 }).session(session);
@@ -3150,43 +3159,40 @@ app.patch('/api/cotizaciones/:id/rechazar',
 
         const idCotizacion = Number(req.params.id);
 
+        if (!Number.isSafeInteger(idCotizacion) || idCotizacion < 1) {
+            return res.status(400).json({ error: 'ID de cotización inválido' });
+        }
+
         try {
-
-            const cotizacion = await Cotizacion.findOne({
-                id_cotizacion: idCotizacion
-            })
-            .select('id_cotizacion codigo_cotizacion estado')
-            .lean();
-
-            if (!cotizacion) {
-                return res.status(404).json({
-                    error: 'Cotización no encontrada'
-                });
-            }
-
-            if (cotizacion.estado === 'Aprobada') {
-                return res.status(400).json({
-                    error: 'Una cotización aprobada no puede ser rechazada'
-                });
-            }
-
-            if (cotizacion.estado === 'Rechazada') {
-                return res.status(400).json({
-                    error: 'La cotización ya está rechazada'
-                });
-            }
-
-            const fechaActual = fechaHoraLima();
-
-            await Cotizacion.updateOne(
-                { id_cotizacion: idCotizacion },
+            const cotizacion = await Cotizacion.findOneAndUpdate(
+                { id_cotizacion: idCotizacion, estado: 'Pendiente' },
                 {
                     $set: {
                         estado: 'Rechazada',
-                        fecha_actualizacion: fechaActual
+                        fecha_actualizacion: fechaHoraLima()
                     }
+                },
+                { returnDocument: 'after' }
+            ).select('id_cotizacion codigo_cotizacion estado').lean();
+
+            if (!cotizacion) {
+                const actual = await Cotizacion.findOne({ id_cotizacion: idCotizacion })
+                    .select('estado').lean();
+                if (!actual) {
+                    return res.status(404).json({ error: 'Cotización no encontrada' });
                 }
-            );
+                if (actual.estado === 'Aprobada') {
+                    return res.status(400).json({
+                        error: 'Una cotización aprobada no puede ser rechazada'
+                    });
+                }
+                if (actual.estado === 'Rechazada') {
+                    return res.status(400).json({ error: 'La cotización ya está rechazada' });
+                }
+                return res.status(400).json({
+                    error: 'Solo se puede rechazar una cotización pendiente'
+                });
+            }
 
             console.log(
                 `❌ ${cotizacion.codigo_cotizacion} rechazada correctamente.`
