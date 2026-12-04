@@ -91,6 +91,11 @@ function textoConclusion(informe, metricasResumen) {
         partes.push(
             'La prueba cumple los umbrales acordados (error HTTP y latencia p95). El sistema respondió dentro de lo esperado bajo la carga simulada.'
         );
+    } else if (informe.veredicto === 'INSUFICIENTE') {
+        partes.push('El resultado es insuficiente porque no se registró la latencia p95.');
+        if (informe.errorPorcentaje > UMBRALES.errorMaxPorcentaje) {
+            partes.push(`Los errores HTTP observados alcanzaron ${informe.errorPorcentaje} %, por encima del umbral.`);
+        }
     } else {
         partes.push(
             'La prueba no cumple los umbrales. Se recomienda revisar el módulo Gestión de Procesos (Tráfico, Fallos, Recursos) y repetir con menor cantidad de usuarios virtuales antes de escalar.'

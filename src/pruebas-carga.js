@@ -28,7 +28,7 @@ const VUS_PERMITIDOS = [...new Set([...VUS_DOCUMENTO, ...VUS_PRUEBA_LIBRE])].sor
 const DURACIONES_PERMITIDAS = [...new Set([600, ...DURACIONES_PRUEBA_LIBRE])].sort((a, b) => a - b);
 const MAX_VUS_NODE = 100;
 
-/** Umbrales fijos para el veredicto PASS/FAIL. */
+/** Umbrales para las pruebas con mediciones suficientes. */
 const UMBRALES = {
     errorMaxPorcentaje: 1,
     p95MaxMs: 3000
@@ -535,10 +535,10 @@ function combinarResumenesK6(resumenes) {
     const completadas = validos.reduce((suma, item) => suma + (Number(item.completadas) || 0), 0);
     const exitosas = validos.reduce((suma, item) => suma + (Number(item.exitosas) || 0), 0);
     const fallidas = validos.reduce((suma, item) => suma + (Number(item.fallidas) || 0), 0);
-    const p95Lista = validos
-        .map(item => Number(item.p95Ms))
-        .filter(valor => Number.isFinite(valor) && valor > 0);
-    const p95Ms = p95Lista.length ? Math.max(...p95Lista) : null;
+    const p95Lista = validos.map(item => normalizarP95(item.p95Ms));
+    const p95Ms = validos.length === resumenes.length && p95Lista.every(valor => valor !== null)
+        ? Math.max(...p95Lista)
+        : null;
     const rps = validos.reduce((suma, item) => suma + (Number(item.rps) || 0), 0);
 
     let errorPorcentaje = null;
@@ -590,8 +590,8 @@ function cargarUltimaPruebaDesdeArchivo() {
     try {
         if (!fs.existsSync(ARCHIVO_ULTIMA_PRUEBA)) return null;
         const datos = JSON.parse(fs.readFileSync(ARCHIVO_ULTIMA_PRUEBA, 'utf8'));
-        ultimaPruebaGuardada = datos;
-        return datos;
+        ultimaPruebaGuardada = revisarAprobacionGuardada(datos);
+        return ultimaPruebaGuardada;
     } catch {
         return null;
     }
@@ -606,7 +606,7 @@ function ultimaPruebaPersistida() {
 function enriquecerPruebaParaInforme(prueba) {
     if (!prueba) return null;
     const copia = { ...prueba, umbrales: { ...UMBRALES } };
-    if (copia.informe) return copia;
+    if (copia.informe) return revisarAprobacionGuardada(copia);
 
     const duracionSegundos = copia.iniciadaEn && copia.finalizadaEn
         ? Math.max(
@@ -675,6 +675,12 @@ function percentil95(valores) {
     return ordenados[Math.max(0, indice)];
 }
 
+function normalizarP95(valor) {
+    if (typeof valor !== 'number' && (typeof valor !== 'string' || !valor.trim())) return null;
+    const milisegundos = Number(valor);
+    return Number.isFinite(milisegundos) && milisegundos >= 0 ? milisegundos : null;
+}
+
 function redondear(valor, decimales = 2) {
     if (valor === null || valor === undefined || Number.isNaN(Number(valor))) return null;
     const factor = 10 ** decimales;
@@ -694,7 +700,7 @@ function calcularInforme({
     fallidas = 0,
     latenciasMs = [],
     duracionSegundos = 0,
-    p95MsExterno = null,
+    p95MsExterno,
     rpsExterno = null,
     errorPorcentajeExterno = null
 } = {}) {
@@ -702,16 +708,18 @@ function calcularInforme({
     const errorPorcentaje = errorPorcentajeExterno !== null && errorPorcentajeExterno !== undefined
         ? Number(errorPorcentajeExterno)
         : (total > 0 ? (fallidas / total) * 100 : 0);
-    const p95Ms = p95MsExterno !== null && p95MsExterno !== undefined
-        ? Number(p95MsExterno)
-        : percentil95(latenciasMs);
+    const p95Ms = total === 0 ? null : normalizarP95(p95MsExterno === undefined
+        ? percentil95(latenciasMs.map(normalizarP95).filter(valor => valor !== null))
+        : p95MsExterno);
     const rps = rpsExterno !== null && rpsExterno !== undefined
         ? Number(rpsExterno)
         : (duracionSegundos > 0 ? total / duracionSegundos : 0);
 
     const cumpleError = errorPorcentaje <= UMBRALES.errorMaxPorcentaje;
-    const cumpleP95 = p95Ms === null || p95Ms <= UMBRALES.p95MaxMs;
-    const veredicto = total === 0 ? 'FAIL' : (cumpleError && cumpleP95 ? 'PASS' : 'FAIL');
+    let veredicto = 'INSUFICIENTE';
+    if (p95Ms !== null) {
+        veredicto = cumpleError && p95Ms <= UMBRALES.p95MaxMs ? 'PASS' : 'FAIL';
+    }
 
     const motivos = [];
     if (total === 0) motivos.push('No se registraron llamadas');
@@ -720,7 +728,9 @@ function calcularInforme({
             `Tasa de error ${redondear(errorPorcentaje, 2)}% > ${UMBRALES.errorMaxPorcentaje}%`
         );
     }
-    if (p95Ms !== null && !cumpleP95) {
+    if (p95Ms === null) {
+        motivos.push('No se registró la latencia p95');
+    } else if (p95Ms > UMBRALES.p95MaxMs) {
         motivos.push(`p95 ${redondear(p95Ms, 0)} ms > ${UMBRALES.p95MaxMs} ms`);
     }
 
@@ -1274,7 +1284,7 @@ function leerResumenK6(rutaResumen) {
             completadas,
             exitosas,
             fallidas,
-            p95Ms: duracion['p(95)'] ?? duracion['p(90)'] ?? null,
+            p95Ms: completadas > 0 ? normalizarP95(duracion['p(95)']) : null,
             rps: reqs.rate ?? null,
             errorPorcentaje
         };
@@ -1523,6 +1533,27 @@ async function ejecutarConK6({
     });
 }
 
+function mensajeInforme(informe) {
+    const latencia = informe.p95Ms === null ? 'p95 sin dato' : `p95 ${informe.p95Ms} ms`;
+    return `${informe.veredicto} · ${latencia} · error ${informe.errorPorcentaje}% · ${informe.rps} req/s` +
+        (informe.motivos?.length ? ` · ${informe.motivos.join(' · ')}` : '');
+}
+
+function revisarAprobacionGuardada(prueba) {
+    if (prueba?.estado !== 'terminada' ||
+        prueba.informe?.veredicto !== 'PASS' ||
+        normalizarP95(prueba.informe.p95Ms) !== null) {
+        return prueba;
+    }
+    const informe = {
+        ...prueba.informe,
+        veredicto: 'INSUFICIENTE',
+        p95Ms: null,
+        motivos: ['No se registró la latencia p95']
+    };
+    return { ...prueba, informe, mensaje: mensajeInforme(informe) };
+}
+
 function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = null } = {}) {
     if (!pruebaActual) return;
 
@@ -1545,7 +1576,7 @@ function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = n
         fallidas: pruebaActual.fallidas,
         latenciasMs: pruebaActual.latenciasMs || [],
         duracionSegundos: duracionRealSegundos,
-        p95MsExterno: resumenK6?.p95Ms ?? null,
+        p95MsExterno: pruebaActual.motor === 'k6' ? (resumenK6?.p95Ms ?? null) : undefined,
         rpsExterno: resumenK6?.rps ?? null,
         errorPorcentajeExterno: resumenK6?.errorPorcentaje ?? null
     });
@@ -1568,17 +1599,14 @@ function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = n
     }
 
     pruebaActual.estado = 'terminada';
-    pruebaActual.mensaje = informe.veredicto === 'PASS'
-        ? `PASS · p95 ${informe.p95Ms ?? '—'} ms · error ${informe.errorPorcentaje}% · ${informe.rps} req/s`
-        : `FAIL · p95 ${informe.p95Ms ?? '—'} ms · error ${informe.errorPorcentaje}% · ${informe.rps} req/s` +
-          (informe.motivos.length ? ` · ${informe.motivos.join('; ')}` : '');
+    pruebaActual.mensaje = mensajeInforme(informe);
 
     try {
         const { registrarEvidenciaMonitoreo } = require('./politicas-monitoreo');
         registrarEvidenciaMonitoreo({
             titulo: `Prueba controlada: ${pruebaActual.escenario}`,
             fase: 'Verificar',
-            nivel: informe.veredicto === 'PASS' ? 'INFO' : 'ERROR',
+            nivel: { PASS: 'INFO', FAIL: 'ERROR', INSUFICIENTE: 'WARNING' }[informe.veredicto],
             detalle: pruebaActual.mensaje,
             prueba: pruebaActual
         });

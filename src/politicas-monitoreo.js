@@ -153,13 +153,13 @@ const REGLAS_BASE = [
         id: 'prueba-capacidad',
         nombre: 'Veredicto de prueba de capacidad',
         metrica: 'error % y p95 ms del panel de pruebas',
-        unidad: 'PASS/FAIL',
+        unidad: 'PASS / FAIL / INSUFICIENTE',
         ventana: 'Duración de la prueba: 15, 30 o 60 s; lotes del documento de 600 s',
         persistencia: 'Al terminar la prueba',
         niveles: {
             INFO: 'PASS (error ≤ 1 % y p95 ≤ 3000 ms)',
-            WARNING: 'Cancelada o insuficiente',
-            ERROR: 'FAIL (supera umbrales o 0 llamadas)'
+            WARNING: 'Cancelada o insuficiente (sin llamadas o sin p95)',
+            ERROR: 'FAIL (supera umbrales)'
         },
         accion: 'Conservar evidencia en Monitoreo 12.2 y registrar recuperación al normalizar métricas.'
     }

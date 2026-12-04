@@ -382,14 +382,14 @@ function buildFinalReport(data) {
     const tecRate = tecnicos.rate || 0;
     const p95Guardar = guardar['p(95)'];
     const p95Aprobar = aprobar['p(95)'];
-    const lento =
-        (p95Guardar != null && p95Guardar >= P95_LIMIT_MS) ||
-        (p95Aprobar != null && p95Aprobar >= P95_LIMIT_MS);
+    const sinP95 = [p95Guardar, p95Aprobar].some(ms => !Number.isFinite(ms) || ms < 0);
+    const lento = p95Guardar >= P95_LIMIT_MS || p95Aprobar >= P95_LIMIT_MS;
     const caida = failRate >= 0.05 || tecRate >= 0.05;
     const dup = (duplicados.count || 0) > 0;
 
     let veredicto;
-    if (caida && lento) veredicto = 'FALLIDA por CAIDA y LENTITUD';
+    if (sinP95) veredicto = 'INSUFICIENTE (sin p95 de cotización o aprobación)';
+    else if (caida && lento) veredicto = 'FALLIDA por CAIDA y LENTITUD';
     else if (caida) veredicto = 'FALLIDA por CAIDA (API inestable)';
     else if (lento) veredicto = 'FALLIDA por LENTITUD';
     else if (dup) veredicto = 'FALLIDA por codigo_ot duplicado en respuestas';

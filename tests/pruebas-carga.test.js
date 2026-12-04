@@ -12,6 +12,8 @@ const {
     UMBRALES,
     iniciarPruebaCarga,
     calcularInforme,
+    combinarResumenesK6,
+    enriquecerPruebaParaInforme,
     leerResumenK6,
     planEjecucionPrueba
 } = require('../src/pruebas-carga');
@@ -93,6 +95,55 @@ test('lee el resumen plano de k6 v2', () => {
     assert.equal(resumen.p95Ms, 3.99);
     assert.ok(resumen.errorPorcentaje > 10);
     assert.equal(resumen.rps, 27.5);
+});
+
+test('la falta de p95 produce un resultado insuficiente y conserva los errores observados', () => {
+    for (const p95MsExterno of [null, '', NaN, Infinity, -1]) {
+        const resultado = calcularInforme({
+            completadas: 10, exitosas: 9, fallidas: 1, p95MsExterno
+        });
+        assert.equal(resultado.veredicto, 'INSUFICIENTE');
+        assert.equal(resultado.p95Ms, null);
+        assert.equal(resultado.errorPorcentaje, 10);
+        assert.match(resultado.motivos.join(' '), /No se registró la latencia p95/);
+    }
+    assert.equal(calcularInforme({ p95MsExterno: 0 }).veredicto, 'INSUFICIENTE');
+    assert.equal(calcularInforme({ completadas: 1, p95MsExterno: 0 }).veredicto, 'PASS');
+});
+
+test('no usa p90 en lugar de p95 en los resúmenes de k6', t => {
+    const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'k6-resumen-sin-p95-'));
+    const ruta = path.join(carpeta, 'resumen.json');
+    t.after(() => {
+        fs.unlinkSync(ruta);
+        fs.rmdirSync(carpeta);
+    });
+    const p90 = { 'p(90)': 37 };
+    for (const http_req_duration of [p90, { values: p90 }]) {
+        fs.writeFileSync(ruta, JSON.stringify({
+            metrics: { http_reqs: { count: 6, rate: 2 }, http_req_duration }
+        }));
+        const resumen = leerResumenK6(ruta);
+        const resultado = calcularInforme({ ...resumen, p95MsExterno: resumen.p95Ms });
+        assert.equal(resumen.p95Ms, null);
+        assert.equal(resultado.veredicto, 'INSUFICIENTE');
+    }
+});
+
+test('un resumen multirrol parcial no acredita el p95 de toda la prueba', () => {
+    const valido = { completadas: 10, exitosas: 10, p95Ms: 60 };
+    const sinP95 = { completadas: 10, exitosas: 10, p95Ms: null };
+    assert.equal(combinarResumenesK6([valido, { ...valido, p95Ms: 80 }]).p95Ms, 80);
+    assert.equal(combinarResumenesK6([valido, sinP95]).p95Ms, null);
+    assert.equal(combinarResumenesK6([valido, null]).p95Ms, null);
+});
+
+test('un PASS histórico sin p95 se presenta como insuficiente', () => {
+    const prueba = { estado: 'terminada', informe: { veredicto: 'PASS', p95Ms: null } };
+    const exportable = enriquecerPruebaParaInforme(prueba);
+    assert.equal(exportable.informe.veredicto, 'INSUFICIENTE');
+    assert.match(exportable.mensaje, /INSUFICIENTE · p95 sin dato/);
+    assert.equal(prueba.informe.veredicto, 'PASS');
 });
 
 test('planifica ejecución por rol y multirrol administrador', () => {
