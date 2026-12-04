@@ -4,6 +4,7 @@ const INTERVALO_MIN_MS = Number(process.env.MONITOREO_EMAIL_MIN_INTERVAL_MS) || 
 
 let ultimoEnvioMs = 0;
 let ultimaFirma = '';
+const firmasEnCurso = new Set();
 
 function listaDestinatarios() {
     const crudo = process.env.MONITOREO_ALERTAS_EMAIL || '';
@@ -164,17 +165,19 @@ async function notificarCorreoDesdeMetricas(datos = {}) {
 
     const firma = firmaCorreo(datos, cuerpo);
     const ahora = Date.now();
-    if (firma === ultimaFirma && ahora - ultimoEnvioMs < INTERVALO_MIN_MS) {
+    if (firmasEnCurso.has(firma) ||
+        (firma === ultimaFirma && ahora - ultimoEnvioMs < INTERVALO_MIN_MS)) {
         return { ok: false, motivo: 'throttle' };
     }
 
+    firmasEnCurso.add(firma);
     try {
         const resultado = await enviarCorreoMonitoreo({
             asunto: asuntoCorreo(datos),
             texto: cuerpo
         });
         if (resultado.ok) {
-            ultimoEnvioMs = ahora;
+            ultimoEnvioMs = Date.now();
             ultimaFirma = firma;
             console.log(
                 `📧 Alerta monitoreo enviada a ${listaDestinatarios().join(', ')}`
@@ -184,6 +187,8 @@ async function notificarCorreoDesdeMetricas(datos = {}) {
     } catch (error) {
         console.error('❌ No se pudo enviar correo de monitoreo:', error.message);
         return { ok: false, motivo: 'error_smtp', error: error.message };
+    } finally {
+        firmasEnCurso.delete(firma);
     }
 }
 

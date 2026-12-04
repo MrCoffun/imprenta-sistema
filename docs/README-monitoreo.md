@@ -35,7 +35,7 @@ Express (src/server-mongodb.js)
     ├── mapa-cpu.js / mapa-recursos.js → muestreo ~5 s (CPU proceso, RAM sistema)
     ├── trafico-api-persistencia.js  → tráfico por día en MongoDB (opcional)
     ├── politicas-monitoreo.js       → reglas, alertas, evidencias 12.2
-    ├── pruebas-carga.js             → escenarios, k6, multirrol, informe PASS/FAIL
+    ├── pruebas-carga.js             → escenarios, k6, multirrol y veredicto de capacidad
     ├── propuesta-capacidad-doc.js   → Propuesta 1 / 2, lotes, fichas documento
     ├── sesion-prueba-carga.js       → login k6 por rol (PRUEBA_* en .env)
     ├── limpieza-monitoreo.js        → POST /api/procesos/limpiar
@@ -190,7 +190,8 @@ Se envía un correo cuando, al calcular métricas, hay **APIs ≥ 2 s** o **fall
 
 Variables en `.env` (ver `.env.example`):
 
-- `MONITOREO_ALERTAS_EMAIL` — destinatarios (coma o punto y coma). Configurado: `nicolvillafuerte227@gmail.com`.
+- `MONITOREO_EMAIL_ENABLED=true` — habilita el envío operativo.
+- `MONITOREO_ALERTAS_EMAIL` — destinatarios separados por comas o punto y coma.
 - `MONITOREO_SMTP_HOST`, `MONITOREO_SMTP_PORT`, `MONITOREO_SMTP_USER`, `MONITOREO_SMTP_PASS`, `MONITOREO_SMTP_FROM`
 - `MONITOREO_EMAIL_INTERVAL_MS` — ej. `300000` (cada 5 min) o `0` para solo al abrir el panel
 - `MONITOREO_EMAIL_MIN_INTERVAL_MS` — anti-spam entre correos iguales (default 15 min)
@@ -198,5 +199,6 @@ Variables en `.env` (ver `.env.example`):
 ## Mantenimiento
 
 - Umbrales k6 (PASS): error ≤ 1 %, p95 ≤ 3000 ms (`pruebas-carga.js`).  
+- Sin medición de p95, el veredicto es **INSUFICIENTE** y se informan los errores HTTP observados.
 - Umbrales operativos 5 min: ver `politicas-monitoreo.js`.  
 - Tras cambios en backend del panel de pruebas: **reiniciar Node** y **Ctrl+F5** en el navegador (`app.js?v=…` en `index.html`).

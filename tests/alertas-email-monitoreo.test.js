@@ -3,11 +3,19 @@ const assert = require('node:assert/strict');
 const {
     armarCuerpoCorreo,
     asuntoCorreo,
+    notificarCorreoDesdeMetricas,
     reiniciarThrottleCorreo
 } = require('../src/alertas-email-monitoreo');
 
 test.beforeEach(() => {
     reiniciarThrottleCorreo();
+});
+
+test('el módulo del reporte de APIs lentas carga con el SDK de Resend', () => {
+    const { enviarCorreoApisLentas } = require('../src/servicios/correo');
+    const { Resend } = require('resend');
+    assert.equal(typeof enviarCorreoApisLentas, 'function');
+    assert.equal(typeof Resend, 'function');
 });
 
 test('arma correo con APIs lentas y rotas', () => {
@@ -51,9 +59,7 @@ test('no arma correo si no hay lentas ni fallos', () => {
     assert.equal(cuerpo, null);
 });
 
-test('compone el correo de prueba con Nodemailer sin conectar a SMTP', async t => {
-    const nodemailer = require('nodemailer');
-    const { enviarCorreoPruebaMonitoreo } = require('../src/alertas-email-monitoreo');
+function configurarSmtpDePrueba(t) {
     const variables = {
         MONITOREO_EMAIL_ENABLED: 'true',
         MONITOREO_ALERTAS_EMAIL: 'operaciones@imprenta.example; soporte@imprenta.example',
@@ -73,7 +79,13 @@ test('compone el correo de prueba con Nodemailer sin conectar a SMTP', async t =
         }
     });
     Object.assign(process.env, variables);
+    return variables;
+}
 
+test('compone el correo de prueba con Nodemailer sin conectar a SMTP', async t => {
+    const nodemailer = require('nodemailer');
+    const { enviarCorreoPruebaMonitoreo } = require('../src/alertas-email-monitoreo');
+    const variables = configurarSmtpDePrueba(t);
     const crearTransporte = nodemailer.createTransport.bind(nodemailer);
     let configuracion;
     let mensaje;
@@ -106,4 +118,44 @@ test('compone el correo de prueba con Nodemailer sin conectar a SMTP', async t =
     const contenido = mensaje.message.toString('utf8');
     assert.match(contenido, /Subject: \[Imprenta\] Prueba de alertas de monitoreo/);
     assert.match(contenido, /No es una alerta real/);
+});
+
+test('envía una sola alerta cuando coinciden dos evaluaciones', async t => {
+    configurarSmtpDePrueba(t);
+    const nodemailer = require('nodemailer');
+    const datos = { fallos: { recientes: [{ metodo: 'GET', ruta: '/qa', estado: 500 }] } };
+    const { promise, resolve } = Promise.withResolvers();
+    let envios = 0;
+    t.mock.method(nodemailer, 'createTransport', () => ({
+        async sendMail() {
+            envios++;
+            if (envios === 1) await promise;
+        }
+    }));
+
+    const primero = notificarCorreoDesdeMetricas(datos);
+    const duplicado = await notificarCorreoDesdeMetricas(datos);
+    resolve();
+
+    assert.deepEqual(await primero, { ok: true });
+    assert.equal(duplicado.motivo, 'throttle');
+    assert.equal((await notificarCorreoDesdeMetricas(datos)).motivo, 'throttle');
+    assert.equal(envios, 1);
+});
+
+test('permite reintentar una alerta cuando falla el transporte SMTP', async t => {
+    configurarSmtpDePrueba(t);
+    const nodemailer = require('nodemailer');
+    const datos = { fallos: { recientes: [{ metodo: 'GET', ruta: '/qa', estado: 500 }] } };
+    let envios = 0;
+    t.mock.method(console, 'error', () => {});
+    t.mock.method(nodemailer, 'createTransport', () => ({
+        async sendMail() {
+            envios++;
+            if (envios === 1) throw new Error('Fallo de prueba');
+        }
+    }));
+    assert.equal((await notificarCorreoDesdeMetricas(datos)).motivo, 'error_smtp');
+    assert.deepEqual(await notificarCorreoDesdeMetricas(datos), { ok: true });
+    assert.equal(envios, 2);
 });

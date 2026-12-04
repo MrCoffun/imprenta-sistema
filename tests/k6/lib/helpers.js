@@ -15,6 +15,10 @@ export function extraerCookie(respuesta, nombre) {
 }
 
 export function iniciarSesionCon(usuario, contrasena, extra = {}) {
+    const jar = new http.CookieJar();
+    const rutaCsrf = `${BASE_URL}/api/csrf-token`;
+    const inicial = http.get(rutaCsrf, { jar, tags: { endpoint: 'csrf', flujo: 'auth' } });
+    const tokenInicial = inicial.status === 200 ? inicial.json('csrfToken') : null;
     const respuesta = http.post(
         `${BASE_URL}/api/login`,
         JSON.stringify({
@@ -22,7 +26,8 @@ export function iniciarSesionCon(usuario, contrasena, extra = {}) {
             contraseña: contrasena,
         }),
         {
-            headers: jsonHeaders,
+            jar,
+            headers: { ...jsonHeaders, 'X-CSRF-Token': tokenInicial || '' },
             tags: Object.assign(
                 { endpoint: 'login', flujo: 'auth' },
                 extra.tags || {}
@@ -42,11 +47,10 @@ export function iniciarSesionCon(usuario, contrasena, extra = {}) {
         'login envía cookie de sesión': (r) => Boolean(extraerCookie(r, 'connect.sid')),
     });
 
-    return {
-        ok: ingresoCorrecto,
-        sid: extraerCookie(respuesta, 'connect.sid'),
-        respuesta,
-    };
+    const sid = extraerCookie(respuesta, 'connect.sid');
+    const activa = ingresoCorrecto ? http.get(rutaCsrf, { jar, tags: { endpoint: 'csrf', flujo: 'auth' } }) : null;
+    const csrf = activa?.status === 200 ? activa.json('csrfToken') : null;
+    return { ok: ingresoCorrecto && Boolean(csrf), sid, csrf, respuesta };
 }
 
 export function conSesion(sid, extra = {}) {
@@ -55,6 +59,21 @@ export function conSesion(sid, extra = {}) {
         cookies: { 'connect.sid': sid },
         tags: extra.tags,
     };
+}
+
+export function conEscritura(sesion, extra = {}) {
+    return conSesion(sesion.sid, {
+        ...extra,
+        headers: { ...extra.headers, 'X-CSRF-Token': sesion.csrf }
+    });
+}
+
+export function enviarPropuestaDiseno(idCotizacion, sesion, tags = {}) {
+    return http.put(
+        `${BASE_URL}/api/cotizaciones/${idCotizacion}/propuesta-diseno`,
+        JSON.stringify({ mano_obra_diseño: 150 }),
+        conEscritura(sesion, { tags: { ...tags, endpoint: 'propuesta-diseno' } })
+    );
 }
 
 export function esJson(respuesta) {

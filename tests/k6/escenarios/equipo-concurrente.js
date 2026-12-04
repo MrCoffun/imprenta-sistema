@@ -1,8 +1,9 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { BASE_URL, conSesion, iniciarSesionCon } from '../lib/helpers.js';
+import { BASE_URL, conEscritura, conSesion, enviarPropuestaDiseno, iniciarSesionCon } from '../lib/helpers.js';
 import { numeroEnv } from '../lib/opciones.js';
+import { DISENADORES } from '../lib/cuentas.js';
 
 /**
  * Prueba de Carga K6 — Registro del Equipo
@@ -10,7 +11,7 @@ import { numeroEnv } from '../lib/opciones.js';
  * y registro de avances y cambios de estado según cotizador, diseñador, maquinista y admin.
  *
  * 4 sesiones concurrentes:
- * 1) Cotizador: registrando pedidos (POST cotizaciones + PATCH aprobar OT)
+ * 1) Cotizador: registra el pedido y lo aprueba después de la propuesta de Diseño.
  * 2) Diseñador: consultando listado/detalle de OT y actualizando estado/diseño
  * 3) Maquinista: consultando órdenes y registrando avances de impresión + cambio de estado
  * 4) Administrador: gestión de usuarios y consulta de historial/logs de OT
@@ -19,6 +20,13 @@ import { numeroEnv } from '../lib/opciones.js';
 const CORTO = __ENV.K6_CORTO === '1';
 const DURACION = CORTO ? '30s' : String(__ENV.TIEMPO_DURACION || __ENV.K6_DURATION || '10m');
 const RUN_ID = __ENV.K6_RUN_ID || `k6-equipo-${Date.now()}`;
+
+export function setup() {
+    const cuenta = DISENADORES[0];
+    const sesion = iniciarSesionCon(cuenta.usuario, cuenta.contraseña, { tags: { rol: 'disenador' } });
+    if (!sesion.ok) throw new Error('Setup: no se pudo abrir la sesión de Diseño.');
+    return { disenador: { sid: sesion.sid, csrf: sesion.csrf } };
+}
 
 export default function () {
     // Escenario fallback por si k6 invoca la función default
@@ -95,7 +103,7 @@ export const options = {
 // ----------------------------------------------------
 // 1. COTIZADOR: Registrar pedidos y aprobarlos generando OT
 // ----------------------------------------------------
-export function flujoCotizador() {
+export function flujoCotizador(data) {
     const sesion = iniciarSesionCon('cotizador1', 'Cotizador123', { tags: { rol: 'cotizador' } });
     if (!sesion.ok) {
         metricaErroresTecnicos.add(1);
@@ -104,36 +112,50 @@ export function flujoCotizador() {
     }
 
     const t0 = Date.now();
+    const tarifas = http.get(`${BASE_URL}/api/tarifas`, conSesion(sesion.sid));
+    const tarifa = tarifas.status === 200 ? tarifas.json().find(t => t.activo !== false) : null;
+    if (!tarifa) {
+        metricaErroresTecnicos.add(1);
+        sleep(CORTO ? 1 : 4);
+        return;
+    }
     const resPost = http.post(
         `${BASE_URL}/api/cotizaciones`,
         JSON.stringify({
-            id_cliente: 20,
-            nombre_proyecto: `K6 Pedido ${Date.now() % 100000}`,
-            tipo_producto: 'Volante',
-            tamaño: 'A5',
-            material: 'Couché 150g',
-            tipo_impresion: 'Full color',
-            caras: 'Frente',
+            id_cliente: Number(__ENV.K6_CLIENTE_ID || 20),
+            tipo_producto: tarifa.tipo_producto,
+            tamaño: tarifa.tamaño,
+            material: tarifa.material,
+            impresion: tarifa.tipo_impresion,
+            color: tarifa.tipo_impresion,
+            caras: tarifa.caras,
             cantidad: 1000,
-            costo_mano_obra: 25,
-            run_id: RUN_ID,
+            fecha_requerida: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
+            hora_requerida: '17:00',
+            observaciones: `Prueba k6 [K6:${RUN_ID}]`,
         }),
-        conSesion(sesion.sid, { tags: { endpoint: 'crear-cotizacion', rol: 'cotizador' } })
+        conEscritura(sesion, { tags: { endpoint: 'crear-cotizacion', rol: 'cotizador' } })
     );
 
     let idCot = null;
-    try { idCot = resPost.json('id_cotizacion'); } catch (_) {}
+    if (resPost.status === 201) idCot = resPost.json('cotizacion.id_cotizacion');
 
     if (resPost.status === 201 && idCot) {
+        const propuesta = enviarPropuestaDiseno(idCot, data.disenador, { rol: 'disenador' });
+        if (!check(propuesta, { 'propuesta de Diseño enviada': (r) => r.status === 200 })) {
+            metricaErroresTecnicos.add(1);
+            sleep(CORTO ? 1 : 4);
+            return;
+        }
         const resAprobar = http.patch(
             `${BASE_URL}/api/cotizaciones/${idCot}/aprobar`,
-            JSON.stringify({ fecha_requerida: '2026-11-20', hora_requerida: '17:00' }),
-            conSesion(sesion.sid, { tags: { endpoint: 'aprobar-cotizacion', rol: 'cotizador' } })
+            '{}',
+            conEscritura(sesion, { tags: { endpoint: 'aprobar-cotizacion', rol: 'cotizador' } })
         );
 
         metricaTiempoRegistrarPedido.add(Date.now() - t0);
 
-        if (resAprobar.status === 200) {
+        if (check(resAprobar, { 'OT generada': (r) => r.status === 200 && Boolean(r.json('id_ot')) })) {
             metricaOperacionesCompletadas.add(1);
             metricaErroresTecnicos.add(0);
         } else {

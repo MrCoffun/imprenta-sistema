@@ -28,7 +28,7 @@ const VUS_PERMITIDOS = [...new Set([...VUS_DOCUMENTO, ...VUS_PRUEBA_LIBRE])].sor
 const DURACIONES_PERMITIDAS = [...new Set([600, ...DURACIONES_PRUEBA_LIBRE])].sort((a, b) => a - b);
 const MAX_VUS_NODE = 100;
 
-/** Umbrales fijos para el veredicto PASS/FAIL. */
+/** Umbrales para las pruebas con mediciones suficientes. */
 const UMBRALES = {
     errorMaxPorcentaje: 1,
     p95MaxMs: 3000
@@ -41,6 +41,15 @@ const CATALOGO_MODULOS = [
     { id: 'ordenes', titulo: 'Órdenes de Trabajo', icono: '🏭', orden: 3 },
     { id: 'sistema', titulo: 'Flujo de trabajo (cotiz., OT, diseño)', icono: '⚡', orden: 4 }
 ];
+
+const PASO_PROPUESTA_DISENO = {
+    metodo: 'PUT',
+    ruta: '/api/cotizaciones/0/propuesta-diseno',
+    usaCsrf: true,
+    usarContexto: 'propuesta-diseno',
+    sesionDiseno: true,
+    body: { mano_obra_diseño: 150 }
+};
 
 const ESCENARIOS = {
     'flujo-cotizador': {
@@ -81,7 +90,7 @@ const ESCENARIOS = {
         menuEtiqueta: 'Propuesta doc. — cotización + OT',
         nombre: 'Propuesta 1 — registrar cotización y generar OT',
         descripcion:
-            'POST cotización, aprobar (genera OT) y consultar órdenes. Alineado al documento de capacidad (1/3/5 VU, 10 min).',
+            'Registrar cotización, enviar propuesta desde Diseño, aprobar para generar una OT y consultar órdenes.',
         tipo: 'escritura',
         creaDatos: true,
         propuestaCapacidadId: 'propuesta-1',
@@ -97,13 +106,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             { metodo: 'GET', ruta: '/api/ordenes-trabajo?pagina=1' }
         ]
@@ -308,13 +317,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             {
                 metodo: 'PATCH',
@@ -372,13 +381,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             {
                 metodo: 'PATCH',
@@ -526,10 +535,10 @@ function combinarResumenesK6(resumenes) {
     const completadas = validos.reduce((suma, item) => suma + (Number(item.completadas) || 0), 0);
     const exitosas = validos.reduce((suma, item) => suma + (Number(item.exitosas) || 0), 0);
     const fallidas = validos.reduce((suma, item) => suma + (Number(item.fallidas) || 0), 0);
-    const p95Lista = validos
-        .map(item => Number(item.p95Ms))
-        .filter(valor => Number.isFinite(valor) && valor > 0);
-    const p95Ms = p95Lista.length ? Math.max(...p95Lista) : null;
+    const p95Lista = validos.map(item => normalizarP95(item.p95Ms));
+    const p95Ms = validos.length === resumenes.length && p95Lista.every(valor => valor !== null)
+        ? Math.max(...p95Lista)
+        : null;
     const rps = validos.reduce((suma, item) => suma + (Number(item.rps) || 0), 0);
 
     let errorPorcentaje = null;
@@ -581,8 +590,8 @@ function cargarUltimaPruebaDesdeArchivo() {
     try {
         if (!fs.existsSync(ARCHIVO_ULTIMA_PRUEBA)) return null;
         const datos = JSON.parse(fs.readFileSync(ARCHIVO_ULTIMA_PRUEBA, 'utf8'));
-        ultimaPruebaGuardada = datos;
-        return datos;
+        ultimaPruebaGuardada = revisarAprobacionGuardada(datos);
+        return ultimaPruebaGuardada;
     } catch {
         return null;
     }
@@ -597,7 +606,7 @@ function ultimaPruebaPersistida() {
 function enriquecerPruebaParaInforme(prueba) {
     if (!prueba) return null;
     const copia = { ...prueba, umbrales: { ...UMBRALES } };
-    if (copia.informe) return copia;
+    if (copia.informe) return revisarAprobacionGuardada(copia);
 
     const duracionSegundos = copia.iniciadaEn && copia.finalizadaEn
         ? Math.max(
@@ -666,6 +675,12 @@ function percentil95(valores) {
     return ordenados[Math.max(0, indice)];
 }
 
+function normalizarP95(valor) {
+    if (typeof valor !== 'number' && (typeof valor !== 'string' || !valor.trim())) return null;
+    const milisegundos = Number(valor);
+    return Number.isFinite(milisegundos) && milisegundos >= 0 ? milisegundos : null;
+}
+
 function redondear(valor, decimales = 2) {
     if (valor === null || valor === undefined || Number.isNaN(Number(valor))) return null;
     const factor = 10 ** decimales;
@@ -685,7 +700,7 @@ function calcularInforme({
     fallidas = 0,
     latenciasMs = [],
     duracionSegundos = 0,
-    p95MsExterno = null,
+    p95MsExterno,
     rpsExterno = null,
     errorPorcentajeExterno = null
 } = {}) {
@@ -693,16 +708,18 @@ function calcularInforme({
     const errorPorcentaje = errorPorcentajeExterno !== null && errorPorcentajeExterno !== undefined
         ? Number(errorPorcentajeExterno)
         : (total > 0 ? (fallidas / total) * 100 : 0);
-    const p95Ms = p95MsExterno !== null && p95MsExterno !== undefined
-        ? Number(p95MsExterno)
-        : percentil95(latenciasMs);
+    const p95Ms = total === 0 ? null : normalizarP95(p95MsExterno === undefined
+        ? percentil95(latenciasMs.map(normalizarP95).filter(valor => valor !== null))
+        : p95MsExterno);
     const rps = rpsExterno !== null && rpsExterno !== undefined
         ? Number(rpsExterno)
         : (duracionSegundos > 0 ? total / duracionSegundos : 0);
 
     const cumpleError = errorPorcentaje <= UMBRALES.errorMaxPorcentaje;
-    const cumpleP95 = p95Ms === null || p95Ms <= UMBRALES.p95MaxMs;
-    const veredicto = total === 0 ? 'FAIL' : (cumpleError && cumpleP95 ? 'PASS' : 'FAIL');
+    let veredicto = 'INSUFICIENTE';
+    if (p95Ms !== null) {
+        veredicto = cumpleError && p95Ms <= UMBRALES.p95MaxMs ? 'PASS' : 'FAIL';
+    }
 
     const motivos = [];
     if (total === 0) motivos.push('No se registraron llamadas');
@@ -711,7 +728,9 @@ function calcularInforme({
             `Tasa de error ${redondear(errorPorcentaje, 2)}% > ${UMBRALES.errorMaxPorcentaje}%`
         );
     }
-    if (p95Ms !== null && !cumpleP95) {
+    if (p95Ms === null) {
+        motivos.push('No se registró la latencia p95');
+    } else if (p95Ms > UMBRALES.p95MaxMs) {
         motivos.push(`p95 ${redondear(p95Ms, 0)} ms > ${UMBRALES.p95MaxMs} ms`);
     }
 
@@ -1004,7 +1023,13 @@ function actualizarContextoTrasPaso(paso, resultado, contexto) {
     if (!datos) return;
     if (paso.usarContexto === 'cotizacion' && resultado.estado === 201) {
         const id = datos.cotizacion?.id_cotizacion ?? datos.id_cotizacion;
-        if (id) contexto.id_cotizacion = Number(id);
+        if (id) {
+            contexto.id_cotizacion = Number(id);
+            contexto.propuestaEnviada = false;
+        }
+    }
+    if (paso.sesionDiseno && resultado.estado === 200) {
+        contexto.propuestaEnviada = true;
     }
     if (paso.usarContexto === 'aprobar' && resultado.estado >= 200 && resultado.estado < 300) {
         if (datos.id_ot) contexto.id_ot = Number(datos.id_ot);
@@ -1018,7 +1043,7 @@ function prepararPasoEfectivo(paso, contexto) {
         return { ...paso, body, leerJson: true };
     }
     if (paso.usarContexto === 'aprobar') {
-        if (!contexto.id_cotizacion) return null;
+        if (!contexto.id_cotizacion || contexto.propuestaEnviada === false) return null;
         return {
             ...paso,
             ruta: `/api/cotizaciones/${contexto.id_cotizacion}/aprobar`,
@@ -1059,6 +1084,17 @@ async function ejecutarIteracionNode(baseUrl, cookie, escenario, csrfToken, opci
 
         const pasoEfectivo = prepararPasoEfectivo(paso, contexto);
         if (!pasoEfectivo) {
+            continue;
+        }
+
+        if (paso.sesionDiseno) {
+            const cookieDisenador = opciones.cookieDisenador;
+            const token = await pedir(baseUrl, cookieDisenador, {
+                metodo: 'GET', ruta: '/api/csrf-token', extraerCsrf: true
+            });
+            const resultado = await pedir(baseUrl, cookieDisenador, pasoEfectivo, token.csrfToken);
+            actualizarContextoTrasPaso(pasoEfectivo, resultado, contexto);
+            registrar(resultado);
             continue;
         }
 
@@ -1248,19 +1284,13 @@ function leerResumenK6(rutaResumen) {
             completadas,
             exitosas,
             fallidas,
-            p95Ms: duracion['p(95)'] ?? duracion['p(90)'] ?? null,
+            p95Ms: completadas > 0 ? normalizarP95(duracion['p(95)']) : null,
             rps: reqs.rate ?? null,
             errorPorcentaje
         };
     } catch {
         return null;
     }
-}
-
-function citarParaShell(valor) {
-    const texto = String(valor ?? '');
-    if (!/[ \t"]/.test(texto)) return texto;
-    return `"${texto.replace(/"/g, '\\"')}"`;
 }
 
 function escaparPowerShellLiteral(texto) {
@@ -1323,6 +1353,7 @@ function escribirScriptPowerShellK6({
         `    [System.IO.File]::WriteAllText('${escaparPowerShellLiteral(`${ruta}.exit.tmp`)}', [string]$codigoSalida)`,
         `    Move-Item -LiteralPath '${escaparPowerShellLiteral(`${ruta}.exit.tmp`)}' -Destination '${escaparPowerShellLiteral(`${ruta}.exit`)}'`,
         '    Remove-Item Env:COOKIE -ErrorAction SilentlyContinue',
+        '    Remove-Item Env:COOKIE_DISENADOR -ErrorAction SilentlyContinue',
         '}',
         'Write-Host "Prueba terminada. El panel web recibirá el resultado; puedes cerrar esta ventana." -ForegroundColor Cyan'
     ].join('\r\n');
@@ -1335,10 +1366,10 @@ function argumentosK6({ script, resumenPath, vus, duracionSegundos }) {
         'run',
         '--quiet',
         '--log-format', 'raw',
-        citarParaShell(script),
+        script,
         '--vus', String(vus),
         '--duration', `${duracionSegundos}s`,
-        '--summary-export', citarParaShell(resumenPath)
+        '--summary-export', resumenPath
     ];
 }
 
@@ -1347,6 +1378,7 @@ function crearProcesoK6({
     resumenPath,
     baseUrl,
     cookie,
+    cookieDisenador = '',
     escenarioId,
     vus,
     duracionSegundos,
@@ -1362,6 +1394,7 @@ function crearProcesoK6({
         ...process.env,
         BASE_URL: baseUrl,
         COOKIE: cookie,
+        COOKIE_DISENADOR: cookieDisenador,
         ESCENARIO: escenarioId,
         ROL_PRUEBA: rolEjecutar || '',
         USUARIO_PRUEBA: usuarioPrueba || '',
@@ -1404,21 +1437,15 @@ function crearProcesoK6({
         return proceso;
     }
 
-    return spawn(
-        'k6',
-        [
-            ...argsK6,
-            '-e', citarParaShell(`BASE_URL=${baseUrl}`),
-            '-e', citarParaShell(`COOKIE=${cookie}`),
-            '-e', citarParaShell(`ESCENARIO=${escenarioId}`)
-        ],
-        { shell: true, windowsHide: true, cwd: proyectoRaiz, env: variables }
-    );
+    return spawn('k6', argsK6, {
+        windowsHide: true, cwd: proyectoRaiz, env: variables
+    });
 }
 
 async function ejecutarConK6({
     baseUrl,
     cookie,
+    cookieDisenador = '',
     escenarioId,
     vus,
     duracionSegundos,
@@ -1441,6 +1468,7 @@ async function ejecutarConK6({
             resumenPath,
             baseUrl,
             cookie,
+            cookieDisenador,
             escenarioId,
             vus,
             duracionSegundos,
@@ -1505,6 +1533,27 @@ async function ejecutarConK6({
     });
 }
 
+function mensajeInforme(informe) {
+    const latencia = informe.p95Ms === null ? 'p95 sin dato' : `p95 ${informe.p95Ms} ms`;
+    return `${informe.veredicto} · ${latencia} · error ${informe.errorPorcentaje}% · ${informe.rps} req/s` +
+        (informe.motivos?.length ? ` · ${informe.motivos.join(' · ')}` : '');
+}
+
+function revisarAprobacionGuardada(prueba) {
+    if (prueba?.estado !== 'terminada' ||
+        prueba.informe?.veredicto !== 'PASS' ||
+        normalizarP95(prueba.informe.p95Ms) !== null) {
+        return prueba;
+    }
+    const informe = {
+        ...prueba.informe,
+        veredicto: 'INSUFICIENTE',
+        p95Ms: null,
+        motivos: ['No se registró la latencia p95']
+    };
+    return { ...prueba, informe, mensaje: mensajeInforme(informe) };
+}
+
 function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = null } = {}) {
     if (!pruebaActual) return;
 
@@ -1527,7 +1576,7 @@ function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = n
         fallidas: pruebaActual.fallidas,
         latenciasMs: pruebaActual.latenciasMs || [],
         duracionSegundos: duracionRealSegundos,
-        p95MsExterno: resumenK6?.p95Ms ?? null,
+        p95MsExterno: pruebaActual.motor === 'k6' ? (resumenK6?.p95Ms ?? null) : undefined,
         rpsExterno: resumenK6?.rps ?? null,
         errorPorcentajeExterno: resumenK6?.errorPorcentaje ?? null
     });
@@ -1550,17 +1599,14 @@ function cerrarPruebaConInforme({ cancelada = false, error = null, resumenK6 = n
     }
 
     pruebaActual.estado = 'terminada';
-    pruebaActual.mensaje = informe.veredicto === 'PASS'
-        ? `PASS · p95 ${informe.p95Ms ?? '—'} ms · error ${informe.errorPorcentaje}% · ${informe.rps} req/s`
-        : `FAIL · p95 ${informe.p95Ms ?? '—'} ms · error ${informe.errorPorcentaje}% · ${informe.rps} req/s` +
-          (informe.motivos.length ? ` · ${informe.motivos.join('; ')}` : '');
+    pruebaActual.mensaje = mensajeInforme(informe);
 
     try {
         const { registrarEvidenciaMonitoreo } = require('./politicas-monitoreo');
         registrarEvidenciaMonitoreo({
             titulo: `Prueba controlada: ${pruebaActual.escenario}`,
             fase: 'Verificar',
-            nivel: informe.veredicto === 'PASS' ? 'INFO' : 'ERROR',
+            nivel: { PASS: 'INFO', FAIL: 'ERROR', INSUFICIENTE: 'WARNING' }[informe.veredicto],
             detalle: pruebaActual.mensaje,
             prueba: pruebaActual
         });
@@ -1660,6 +1706,7 @@ async function iniciarPruebaCarga({
     const esMultirrol = plan.modo === 'multirrol';
     let sesionRol = null;
     let cookie = '';
+    let cookieDisenador = '';
     if (!esMultirrol) {
         sesionRol = await iniciarSesionPrueba(baseUrl, rolSesionPlan);
         if (!sesionRol.ok) {
@@ -1670,6 +1717,17 @@ async function iniciarPruebaCarga({
             };
         }
         cookie = sesionRol.cookie;
+        if (escenario.pasos.some(paso => paso.sesionDiseno)) {
+            const disenador = await iniciarSesionPrueba(baseUrl, 'diseñador');
+            if (!disenador.ok) {
+                return {
+                    ok: false,
+                    estadoHttp: 400,
+                    error: 'No se pudo abrir la sesión de Diseño para enviar la propuesta. ' + disenador.error
+                };
+            }
+            cookieDisenador = disenador.cookie;
+        }
     }
     const detalleRol = DETALLE_PRUEBAS_POR_ROL[rolPrueba];
 
@@ -1799,6 +1857,7 @@ async function iniciarPruebaCarga({
                 const resultadoK6 = await ejecutarConK6({
                     baseUrl,
                     cookie,
+                    cookieDisenador,
                     escenarioId: escenario.id,
                     vus: vusNum,
                     duracionSegundos: duracionEfectiva,
@@ -1815,7 +1874,8 @@ async function iniciarPruebaCarga({
                     cookie,
                     escenario,
                     vus: vusNum,
-                    duracionSegundos: duracionEfectiva
+                    duracionSegundos: duracionEfectiva,
+                    opciones: { cookieDisenador }
                 });
             }
 

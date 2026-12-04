@@ -32,9 +32,10 @@ test('los límites del plan conservan la clasificación implementada en operaci�
     assert.equal(metricasTasa('M-07', () => false).nivel, 'INSUFICIENTE');
 });
 
-test('el plan distingue recursos, operación y pruebas sin prometer alertas automáticas', () => {
+test('el plan distingue recursos, operación y pruebas y documenta cuándo se envía correo', () => {
     const { planOperativo: plan, reglas } = listarPoliticasMonitoreo();
-    assert.match(plan.cobertura, /no existe evaluación de alertas en segundo plano/);
+    assert.match(plan.cobertura, /periódicamente si se configura un intervalo/);
+    assert.match(plan.cobertura, /requiere habilitar SMTP y configurar destinatarios/);
     assert.match(plan.recuperacion, /manualmente/);
     const memoria = reglas.find(r => r.id === 'memoria-sistema');
     assert.match(memoria.metrica, /RAM ocupada de la máquina/);

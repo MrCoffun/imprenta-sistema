@@ -98,3 +98,20 @@ test('los resultados ausentes se presentan como datos faltantes sin inventar lat
     assert.doesNotMatch(texto, /(?:p95|Latencia)[^|\n]{0,25}\b0\s*ms/i);
     assert.equal(documento.payload.informe, null);
 });
+
+test('el informe generado identifica el resultado insuficiente por falta de p95', async () => {
+    const datos = datosPrueba();
+    datos.prueba.informe = {
+        ...datos.prueba.informe,
+        veredicto: 'INSUFICIENTE',
+        p95Ms: null,
+        errorPorcentaje: 2,
+        motivos: ['No se registró la latencia p95']
+    };
+    const documento = await generarInformeGerencia(datos);
+    assert.match(documento.payload.conclusion, /insuficiente porque no se registró la latencia p95/);
+    assert.match(documento.payload.conclusion, /errores HTTP.*por encima del umbral/);
+    const texto = textoWord(miembroZip(documento.docx, 'word/document.xml'));
+    assert.match(texto, /INSUFICIENTE/);
+    assert.doesNotMatch(texto, /La prueba no cumple los umbrales/);
+});

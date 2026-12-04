@@ -2830,8 +2830,9 @@ function pintarInformePrueba(estado, contenedor) {
 
     const metricas = document.createElement('p');
     metricas.className = 'nota-procesos';
+    const p95 = informe.p95Ms == null ? 'sin dato' : `${informe.p95Ms} ms`;
     metricas.textContent =
-        `p95: ${informe.p95Ms ?? '—'} ms · Error: ${informe.errorPorcentaje ?? '—'}% · ${informe.rps ?? '—'} req/s`;
+        `p95: ${p95} · Error: ${informe.errorPorcentaje ?? '—'}% · ${informe.rps ?? '—'} req/s`;
 
     const umbrales = estado.umbrales || informe.umbrales || {};
     const regla = document.createElement('p');
@@ -3035,7 +3036,7 @@ function construirBloqueCulminacionPrueba(estado, metricas, compacto = false) {
     meta.textContent =
         `Inicio: ${inicio} · Fin: ${fin} · Peticiones: ${estado?.completadas ?? 0} ` +
         `(OK ${estado?.exitosas ?? 0}, fallidas ${estado?.fallidas ?? 0}) · ` +
-        `p95 ${informe.p95Ms ?? '—'} ms · ${informe.rps ?? '—'} req/s · ${apisDistintas} APIs distintas`;
+        `p95 ${informe.p95Ms == null ? 'sin dato' : `${informe.p95Ms} ms`} · ${informe.rps ?? '—'} req/s · ${apisDistintas} APIs distintas`;
     contenedor.append(meta);
 
     const recomendaciones = recomendacionesPrueba(metricas, estado);
