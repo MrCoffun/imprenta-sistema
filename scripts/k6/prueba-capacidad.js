@@ -13,6 +13,8 @@ const rolPrueba = __ENV.ROL_PRUEBA || '';
 const usuarioPrueba = __ENV.USUARIO_PRUEBA || '';
 const propuestaCapacidad = __ENV.PROPUESTA_CAPACIDAD || '';
 const ritmoPropuesta1 = __ENV.RITMO_PROPUESTA_1 === '1';
+const simulaImpresion = escenario === 'escritura-estado-ot' && rolPrueba === 'maquinista';
+const intervaloImpresionMs = Math.max(0, Number(__ENV.K6_P2_IMPRESION_INTERVALO_MS) || 0);
 const duracionPrueba = Number(__ENV.K6_PANEL_DURACION_SEGUNDOS) || 0;
 const vusPrueba = Number(__ENV.K6_PANEL_VUS) || 1;
 const salidaDetallada = vusPrueba <= 5;
@@ -25,6 +27,7 @@ const ciclosCompletados = new Counter('ciclos_completados');
 const pasosOmitidos = new Counter('pasos_omitidos');
 let ultimoResumen = 0;
 let erroresMostrados = 0;
+let siguienteImpresion = 0;
 
 function horaLocal() { return new Date(Date.now() - 5 * 3600000).toISOString().slice(11, 19); }
 function transcurrido() { return exec.instance.currentTestRunDuration / 1000; }
@@ -41,6 +44,7 @@ function nombreOperacion(metodo, ruta) {
   if (metodo === 'POST' && ruta === '/api/cotizaciones') return 'Guardar cotización';
   if (ruta.endsWith('/aprobar')) return 'Aprobar cotización y generar OT';
   if (ruta.endsWith('/estado')) return 'Actualizar estado de OT';
+  if (metodo === 'POST' && ruta.endsWith('/impresion')) return 'Registrar impresión de OT';
   if (ruta.endsWith('/propuesta-diseno')) return 'Actualizar propuesta de diseño';
   const nombres = { '/api/tarifas': 'Consultar tarifas', '/api/clientes': 'Consultar clientes', '/api/csrf-token': 'Preparar autorización de escritura', '/api/cotizaciones': 'Consultar cotizaciones', '/api/ordenes-trabajo': 'Consultar órdenes de trabajo', '/api/usuarios': 'Consultar usuarios', '/api/procesos/metricas': 'Consultar métricas del servidor' };
   return nombres[ruta] || `${metodo} ${ruta}`;
@@ -294,6 +298,7 @@ function correrLectura(rutas) {
   const headers = headersBase();
   let cliente = null;
   let tarifa = null;
+  let ordenes = [];
 
   for (const ruta of rutas) {
     const respuesta = http.get(`${baseUrl}${ruta}`, { headers });
@@ -320,9 +325,14 @@ function correrLectura(rutas) {
         // ignore
       }
     }
+
+    if (simulaImpresion && ruta === '/api/ordenes-trabajo' && respuesta.status === 200) {
+      const datos = respuesta.json('ordenes');
+      if (Array.isArray(datos)) ordenes = datos;
+    }
   }
 
-  return { cliente, tarifa };
+  return { cliente, tarifa, ordenes };
 }
 
 function parametrosEscritura(sesion = cookie) {
@@ -381,6 +391,61 @@ function idOtDesdeListado() {
     // ignore
   }
   return null;
+}
+
+function correrImpresionYRevision(ordenes) {
+  const ahora = Date.now();
+  if (ahora < siguienteImpresion) return;
+  siguienteImpresion = ahora + intervaloImpresionMs;
+
+  const orden = ordenes.find(item => item.estado === 'En Impresión' && item.id_ot);
+  if (!orden) {
+    informarOmitida('No hay OT en impresión disponible para el Maquinista.');
+    return;
+  }
+
+  const idOt = Number(orden.id_ot);
+  const cantidadRequerida = Number(orden.cantidad);
+  if (!Number.isSafeInteger(cantidadRequerida) || cantidadRequerida <= 0) {
+    informarOmitida(`La OT ${idOt} no tiene una cantidad requerida válida.`);
+    return;
+  }
+
+  const rutaOt = `${baseUrl}/api/ordenes-trabajo/${idOt}`;
+  const headers = headersBase();
+  const impresiones = http.get(`${rutaOt}/impresiones`, { headers });
+  if (!check(impresiones, { 'impresiones consultadas': r => r.status === 200 })) return;
+
+  const registros = impresiones.json('impresiones');
+  if (!Array.isArray(registros) || registros.some(item => !Number.isSafeInteger(item.cantidad_impresa) || item.cantidad_impresa <= 0)) {
+    informarOmitida(`La OT ${idOt} no tiene un listado válido de impresiones.`);
+    return;
+  }
+
+  const cantidadImpresa = registros.reduce((total, registro) => total + registro.cantidad_impresa, 0);
+  const faltantes = cantidadRequerida - cantidadImpresa;
+  const params = parametrosEscritura();
+  if (faltantes > 0) {
+    const disenos = http.get(`${rutaOt}/disenos`, { headers });
+    if (!check(disenos, { 'diseños consultados': r => r.status === 200 })) return;
+    const idDiseno = disenos.json('diseños')?.[0]?.id_diseño;
+    if (!idDiseno) {
+      informarOmitida(`La OT ${idOt} no tiene diseño para registrar la impresión.`);
+      return;
+    }
+
+    const impresion = http.post(`${rutaOt}/impresion`, JSON.stringify({
+      id_diseño: idDiseno,
+      codigo_maquina: 'K6-PRUEBA-IMPRESION',
+      cantidad_impresa: faltantes
+    }), params);
+    if (!check(impresion, { 'impresión registrada': r => r.status === 201 })) return;
+  }
+
+  const estado = http.patch(`${rutaOt}/estado`, JSON.stringify({ estado_nuevo: 'En Revisión' }), params);
+  check(estado, {
+    'OT enviada a revisión': r => r.status === 200 && r.json('orden_trabajo.estado') === 'En Revisión'
+  });
 }
 
 function correrGeneracion(cliente, tarifa) {
@@ -516,7 +581,9 @@ export default function () {
     idCotizacion = correrGeneracion(contexto.cliente, contexto.tarifa);
   }
 
-  if (escenariosConEscrituraRutas[escenario]) {
+  if (simulaImpresion) {
+    correrImpresionYRevision(contexto.ordenes);
+  } else if (escenariosConEscrituraRutas[escenario]) {
     correrRutasEscritura(idCotizacion);
   }
 

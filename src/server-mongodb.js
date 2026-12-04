@@ -895,6 +895,8 @@ console.log('🔥 API DE COTIZACIONES CARGADA');
 // GET - ESTADÍSTICAS DEL DASHBOARD
 // ========================================
 
+const estadosFueraBandejaActiva = [...estadosHistorialOT, 'En Revisión'];
+
 app.get('/api/dashboard',
     permitirRoles('administrador'),
     async (req, res) => {
@@ -903,7 +905,8 @@ app.get('/api/dashboard',
                 totalCotizaciones,
                 totalOT,
                 totalPrioritarias,
-                totalRetrasadas
+                totalRetrasadas,
+                prioridadesActivas
             ] = await Promise.all([
                 Cotizacion.countDocuments(),
                 OrdenTrabajo.countDocuments(),
@@ -912,14 +915,24 @@ app.get('/api/dashboard',
                 }),
                 OrdenTrabajo.countDocuments({
                     prioridad: 'Retrasada'
-                })
+                }),
+                OrdenTrabajo.aggregate([
+                    { $match: { estado: { $nin: estadosFueraBandejaActiva } } },
+                    { $group: { _id: '$prioridad', cantidad: { $sum: 1 } } }
+                ])
             ]);
 
+            const activasPorPrioridad = new Map(prioridadesActivas.map(({ _id, cantidad }) => [_id, cantidad]));
             res.json({
                 totalCotizaciones,
                 totalOT,
                 totalPrioritarias,
-                totalRetrasadas
+                totalRetrasadas,
+                bandejaActiva: {
+                    total: prioridadesActivas.reduce((total, { cantidad }) => total + cantidad, 0),
+                    prioritarias: activasPorPrioridad.get('Prioritaria') ?? 0,
+                    retrasadas: activasPorPrioridad.get('Retrasada') ?? 0
+                }
             });
 
         } catch (error) {
@@ -1128,6 +1141,39 @@ function ordenarPorFechaReciente(fecha, identificador) {
         { $sort: { fecha_orden: -1, [identificador]: -1 } },
         { $unset: 'fecha_orden' }
     ];
+}
+
+const escaparRegex = valor => valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function listarBandejaCotizaciones(etapas, consulta) {
+    // Los consumidores que no solicitan paginación conservan la respuesta en arreglo.
+    if (consulta.pagina === undefined) return Cotizacion.aggregate(etapas);
+    const { registros, ...paginacion } = await paginarBandeja(Cotizacion, etapas, consulta, 'codigo_cotizacion');
+    return { cotizaciones: registros, ...paginacion };
+}
+
+async function paginarBandeja(modelo, etapas, consulta, campoCodigo) {
+    const porPagina = 10;
+    const numero = Number(consulta.pagina);
+    const paginaSolicitada = Number.isSafeInteger(numero) && numero > 0 && numero <= Number.MAX_SAFE_INTEGER / porPagina
+        ? numero : 1;
+    const codigo = typeof consulta.codigo === 'string' ? consulta.codigo.trim().slice(0, 64) : '';
+    const pipeline = codigo
+        ? [{ $match: { [campoCodigo]: { $regex: escaparRegex(codigo), $options: 'i' } } }, ...etapas]
+        : etapas;
+    const offset = (paginaSolicitada - 1) * porPagina;
+    const [resultado] = await modelo.aggregate([
+        ...pipeline,
+        { $facet: { registros: [{ $skip: offset }, { $limit: porPagina }], totales: [{ $count: 'cantidad' }] } }
+    ]);
+
+    const totalRegistros = resultado?.totales[0]?.cantidad ?? 0;
+    const totalPaginas = Math.max(1, Math.ceil(totalRegistros / porPagina));
+    const pagina = Math.min(paginaSolicitada, totalPaginas);
+    const registros = totalRegistros && pagina !== paginaSolicitada
+        ? await modelo.aggregate([...pipeline, { $skip: (pagina - 1) * porPagina }, { $limit: porPagina }])
+        : resultado?.registros ?? [];
+    return { registros, pagina, porPagina, totalRegistros, totalPaginas };
 }
 
 /*
@@ -1679,33 +1725,22 @@ app.get('/api/cotizaciones/diseno-pendientes',
     permitirRoles('diseñador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 { $match: { estado: 'Pendiente', 'costos.estado_evaluacion': 'Pendiente' } },
-                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion')
-            ]);
+                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion'),
+                {
+                    $project: {
+                        _id: 0, id_cotizacion: 1, codigo_cotizacion: 1, tipo_producto: 1,
+                        tamaño: 1, material: 1, impresion: 1, color: 1, acabado: 1, sangrado: 1,
+                        cantidad: 1, fecha_requerida: 1, hora_requerida: 1, estado: 1,
+                        id_costo: '$costos.id_costo', costo_produccion: '$costos.costo_produccion',
+                        mano_obra_diseño: '$costos.mano_obra_diseño', total: '$costos.total',
+                        estado_evaluacion: '$costos.estado_evaluacion'
+                    }
+                }
+            ], req.query);
 
-            const resultado = cotizaciones.map(c => ({
-                id_cotizacion: c.id_cotizacion,
-                codigo_cotizacion: c.codigo_cotizacion,
-                tipo_producto: c.tipo_producto,
-                tamaño: c.tamaño,
-                material: c.material,
-                impresion: c.impresion,
-                color: c.color,
-                acabado: c.acabado,
-                sangrado: c.sangrado,
-                cantidad: c.cantidad,
-                fecha_requerida: c.fecha_requerida,
-                hora_requerida: c.hora_requerida,
-                estado: c.estado,
-                id_costo: c.costos?.id_costo,
-                costo_produccion: c.costos?.costo_produccion,
-                mano_obra_diseño: c.costos?.mano_obra_diseño,
-                total: c.costos?.total,
-                estado_evaluacion: c.costos?.estado_evaluacion
-            }));
-
-            res.json(resultado);
+            res.json(cotizaciones);
 
         } catch (error) {
             console.error(
@@ -1729,7 +1764,7 @@ app.get('/api/cotizaciones/pendientes-disenador',
     permitirRoles('administrador', 'cotizador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Pendiente',
@@ -1763,7 +1798,7 @@ app.get('/api/cotizaciones/pendientes-disenador',
                         estado_evaluacion: '$costos.estado_evaluacion'
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -1790,7 +1825,7 @@ app.get('/api/cotizaciones/pendientes-aprobacion',
     permitirRoles('administrador', 'cotizador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Pendiente',
@@ -1825,7 +1860,7 @@ app.get('/api/cotizaciones/pendientes-aprobacion',
                         estado_evaluacion: '$costos.estado_evaluacion'
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2444,81 +2479,66 @@ app.post('/api/cotizaciones',
 // ==========================================
 
 
+async function listarHistorialOperativo(usuario, consulta, trabajo) {
+    const etapas = [{ $match: { estado: { $in: estadosHistorialOT } } }];
+    const administrador = esSuperadmin(usuario.rol);
+    // La bandeja paginada del administrador muestra solo órdenes con registros de esa etapa.
+    // Las solicitudes sin página conservan el historial anterior para integraciones y pruebas.
+    if (!administrador || consulta.pagina !== undefined) {
+        const evidencia = administrador ? trabajo : LogOT;
+        const filtroParticipacion = administrador ? [] : [{ $match: { id_usuario: usuario.id } }];
+        etapas.push(
+            {
+                $lookup: {
+                    from: evidencia.collection.name,
+                    localField: 'id_ot',
+                    foreignField: 'id_ot',
+                    pipeline: [...filtroParticipacion, { $limit: 1 }, { $project: { _id: 1 } }],
+                    as: 'participacion'
+                }
+            },
+            { $match: { 'participacion.0': { $exists: true } } }
+        );
+    }
+    etapas.push(
+        {
+            $lookup: {
+                from: Cotizacion.collection.name,
+                localField: 'id_cotizacion',
+                foreignField: 'id_cotizacion',
+                as: 'cotizacion'
+            }
+        },
+        { $unwind: '$cotizacion' },
+        { $sort: { fecha_actualizacion: -1, id_ot: -1 } },
+        {
+            $project: {
+                _id: 0, id_ot: 1, codigo_ot: 1, id_cotizacion: 1,
+                codigo_cotizacion: '$cotizacion.codigo_cotizacion',
+                fecha_requerida: 1, hora_requerida: 1, fecha_actualizacion: 1
+            }
+        }
+    );
+
+    if (consulta.pagina === undefined) return { ordenes: await OrdenTrabajo.aggregate(etapas) };
+    const { registros, ...paginacion } = await paginarBandeja(OrdenTrabajo, etapas, consulta, 'codigo_ot');
+    return { ordenes: registros, ...paginacion };
+}
+
+function atenderHistorialOperativo(modeloTrabajo, perfil) {
+    return async (req, res) => {
+        try {
+            res.json(await listarHistorialOperativo(req.session.user, req.query, modeloTrabajo()));
+        } catch (error) {
+            console.error('Error obteniendo el historial del ' + perfil + ':', error);
+            res.status(500).json({ error: 'Error interno al obtener historial del ' + perfil });
+        }
+    };
+}
+
 app.get('/api/ordenes-trabajo/historial-disenador',
     permitirRoles('diseñador'),
-    async (req, res) => {
-        try {
-            const idUsuario = req.session.user.id;
-            const rolUsuario = req.session.user.rol.toLowerCase();
-            const etapas = [
-                {
-                    $match: {
-                        estado: { $in: estadosHistorialOT }
-                    }
-                },
-                {
-                    $lookup: {
-                        from: LogOT.collection.name,
-                        localField: 'id_ot',
-                        foreignField: 'id_ot',
-                        as: 'logs'
-                    }
-                }
-            ];
-            if (!esSuperadmin(rolUsuario)) {
-                etapas.push({
-                    $match: {
-                        'logs.id_usuario': idUsuario
-                    }
-                });
-            }
-
-            const ordenes = await OrdenTrabajo.aggregate([
-                ...etapas,
-                {
-                    $lookup: {
-                        from: Cotizacion.collection.name,
-                        localField: 'id_cotizacion',
-                        foreignField: 'id_cotizacion',
-                        as: 'cotizacion'
-                    }
-                },
-                {
-                    $unwind: '$cotizacion'
-                },
-                {
-                    $sort: {
-                        fecha_actualizacion: -1,
-                        id_ot: -1
-                    }
-                },
-                {
-                    $project: {
-                        _id: 0,
-                        id_ot: 1,
-                        codigo_ot: 1,
-                        id_cotizacion: 1,
-                        codigo_cotizacion: '$cotizacion.codigo_cotizacion',
-                        fecha_requerida: 1,
-                        hora_requerida: 1,
-                        fecha_actualizacion: 1
-                    }
-                }
-            ]);
-
-            res.json({ ordenes });
-
-        } catch (error) {
-            console.error(
-                '❌ Error obteniendo historial del diseñador:',
-                error
-            );
-
-            res.status(500).json({
-                error: 'Error interno al obtener historial del diseñador'
-            });
-        }
-    }
+    atenderHistorialOperativo(() => Diseno, 'diseñador')
 );
 
 
@@ -2529,7 +2549,7 @@ app.get('/api/cotizaciones/historial/aprobadas',
 
         try {
 
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Aprobada'
@@ -2567,7 +2587,7 @@ app.get('/api/cotizaciones/historial/aprobadas',
                         }
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2593,7 +2613,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
 
         try {
 
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Rechazada'
@@ -2631,7 +2651,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
                         }
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2658,79 +2678,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
 
 app.get('/api/ordenes-trabajo/historial-maquinista',
     permitirRoles('maquinista'),
-    async (req, res) => {
-        try {
-            const idUsuario = req.session.user.id;
-            const rolUsuario = req.session.user.rol.toLowerCase();
-            const etapas = [
-                {
-                    $match: {
-                        estado: { $in: estadosHistorialOT }
-                    }
-                },
-                {
-                    $lookup: {
-                        from: LogOT.collection.name,
-                        localField: 'id_ot',
-                        foreignField: 'id_ot',
-                        as: 'logs'
-                    }
-                }
-            ];
-            if (!esSuperadmin(rolUsuario)) {
-                etapas.push({
-                    $match: {
-                        'logs.id_usuario': idUsuario
-                    }
-                });
-            }
-
-            const ordenes = await OrdenTrabajo.aggregate([
-                ...etapas,
-                {
-                    $lookup: {
-                        from: Cotizacion.collection.name,
-                        localField: 'id_cotizacion',
-                        foreignField: 'id_cotizacion',
-                        as: 'cotizacion'
-                    }
-                },
-                {
-                    $unwind: '$cotizacion'
-                },
-                {
-                    $sort: {
-                        fecha_actualizacion: -1,
-                        id_ot: -1
-                    }
-                },
-                {
-                    $project: {
-                        _id: 0,
-                        id_ot: 1,
-                        codigo_ot: 1,
-                        id_cotizacion: 1,
-                        codigo_cotizacion: '$cotizacion.codigo_cotizacion',
-                        fecha_requerida: 1,
-                        hora_requerida: 1,
-                        fecha_actualizacion: 1
-                    }
-                }
-            ]);
-
-            res.json({ ordenes });
-
-        } catch (error) {
-            console.error(
-                '❌ Error obteniendo historial del maquinista:',
-                error
-            );
-
-            res.status(500).json({
-                error: 'Error interno al obtener historial del maquinista'
-            });
-        }
-    }
+    atenderHistorialOperativo(() => Impresion, 'maquinista')
 );
 
 
@@ -2786,7 +2734,7 @@ app.get('/api/ordenes-trabajo',
 
             condicionesOT.estado = enHistorial
                 ? { $in: estadosHistorialOT }
-                : estado || { $nin: [...estadosHistorialOT, 'En Revisión'] };
+                : estado || { $nin: estadosFueraBandejaActiva };
         }
 
         if (prioridad) {
@@ -2796,9 +2744,6 @@ app.get('/api/ordenes-trabajo',
         // Reproducir el LIKE de SQLite
         // usando una expresión regular sin distinguir mayúsculas.
         // Los códigos tienen formato OT-0001 y COT-0001.
-
-        const escaparRegex = (valor) =>
-            valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
         if (codigoOT) {
             const codigoBuscado =

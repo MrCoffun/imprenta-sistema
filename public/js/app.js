@@ -225,6 +225,8 @@ btnCerrarSesion?.addEventListener('click', async () => {
 
 const menuItems =
     document.querySelectorAll('.menu-item');
+const botonesNavegacion = document.querySelectorAll('.menu button[data-view]');
+const btnMenuDashboard = document.getElementById('btnMenuDashboard');
 
 const vistaDashboard =
     document.getElementById('view-dashboard');
@@ -472,9 +474,6 @@ const btnMenuOrdenes =
 const submenuOrdenes =
     document.getElementById('submenuOrdenes');
 
-const submenuItems =
-    document.querySelectorAll('.submenu-item');
-    
 const submenuOrdenesItems =
     document.querySelectorAll('.submenu-ordenes-item');
 
@@ -1001,12 +1000,9 @@ async function cargarPerfil(usuarioActual = null) {
 
         if (rolUsuario === 'administrador') {
 
-            const vistasPermitidas = VISTAS_ADMIN_COMPLETAS;
-
-            vistaInicial =
-                vistasPermitidas.includes(vistaGuardada)
-                    ? vistaGuardada
-                    : 'dashboard';
+            const vistaDisponible = Array.from(botonesNavegacion)
+                .some(boton => !boton.hidden && boton.dataset.view === vistaGuardada);
+            vistaInicial = vistaDisponible ? vistaGuardada : 'dashboard';
         }
 
         if (rolUsuario === 'cotizador') {
@@ -1064,55 +1060,6 @@ async function cargarPerfil(usuarioActual = null) {
 // CONFIGURAR MENÚ SEGÚN ROL
 // ==========================================
 
-const MAPA_MODULOS_ADMIN = [
-    { vista: 'dashboard', titulo: 'Dashboard', detalle: 'Resumen y accesos rápidos' },
-    { vista: 'usuarios', titulo: 'Usuarios', detalle: 'Cuentas y roles operativos' },
-    { vista: 'clientes', titulo: 'Clientes', detalle: 'Cartera de clientes' },
-    { vista: 'nueva-cotizacion', titulo: 'Crear cotización', detalle: 'Flujo cotizador' },
-    { vista: 'cotizaciones-diseno', titulo: 'Pendientes diseñador', detalle: 'Bandeja diseño' },
-    { vista: 'cotizaciones-aprobacion', titulo: 'Pendientes aprobación', detalle: 'Aprobar / rechazar' },
-    { vista: 'historial-aprobadas', titulo: 'Cotizaciones aprobadas', detalle: 'Historial positivo' },
-    { vista: 'historial-rechazadas', titulo: 'Cotizaciones rechazadas', detalle: 'Historial rechazos' },
-    { vista: 'cotizar-mano-obra', titulo: 'Cotizar mano de obra', detalle: 'Vista diseñador' },
-    { vista: 'ordenes-activas', titulo: 'OT activas', detalle: 'Producción en curso' },
-    { vista: 'ordenes-revision', titulo: 'OT en revisión', detalle: 'Conformidad' },
-    { vista: 'ordenes-historial', titulo: 'Historial OT', detalle: 'Admin / cotizador' },
-    { vista: 'ordenes-historial-disenador', titulo: 'Historial OT (diseñador)', detalle: 'Como lo ve diseño' },
-    { vista: 'ordenes-historial-maquinista', titulo: 'Historial OT (maquinista)', detalle: 'Como lo ve impresión' },
-    { vista: 'procesos-sistema', titulo: 'Gestión de procesos', detalle: 'Monitoreo, k6, tráfico' }
-];
-
-const VISTAS_ADMIN_COMPLETAS = MAPA_MODULOS_ADMIN.map(item => item.vista);
-
-function abrirSubmenuPorId(id) {
-    document.getElementById(id)?.classList.add('abierto');
-}
-
-function pintarMapaModulosAdmin() {
-    const seccion = document.getElementById('mapaModulosAdmin');
-    const rejilla = document.getElementById('mapaModulosAdminGrid');
-    if (!seccion || !rejilla) return;
-    if (rolUsuario !== 'administrador') {
-        seccion.hidden = true;
-        rejilla.replaceChildren();
-        return;
-    }
-    seccion.hidden = false;
-    rejilla.replaceChildren();
-    MAPA_MODULOS_ADMIN.forEach(modulo => {
-        const boton = document.createElement('button');
-        boton.type = 'button';
-        boton.className = 'mapa-modulo-admin';
-        const titulo = document.createElement('strong');
-        titulo.textContent = modulo.titulo;
-        const detalle = document.createElement('span');
-        detalle.textContent = modulo.detalle;
-        boton.append(titulo, detalle);
-        boton.addEventListener('click', () => mostrarVista(modulo.vista));
-        rejilla.append(boton);
-    });
-}
-
 function configurarMenuPorRol() {
 
     // Botones del menú principal visibles por rol
@@ -1127,92 +1074,34 @@ function configurarMenuPorRol() {
             'btnMenuOrdenes',
             'btnMenuProcesos'
         ],
-        cotizador:     ['clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
+        cotizador:     ['dashboard-cotizador', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
         'diseñador':   ['cotizar-mano-obra', 'btnMenuOrdenes'],
         maquinista:    ['btnMenuOrdenes']
     };
 
-    // Opciones de submenú visibles por rol (null = todas)
     const submenusPorRol = {
-    administrador: [
-        'ordenes-activas',
-        'ordenes-revision',
-        'ordenes-historial',
-        'ordenes-historial-disenador',
-        'ordenes-historial-maquinista'
-    ],
-
-    cotizador: [
-        'ordenes-activas',
-        'ordenes-revision',
-        'ordenes-historial'
-    ],
-
-    'diseñador': [
-        'ordenes-activas',
-        'ordenes-historial-disenador'
-    ],
-
-    maquinista: [
-        'ordenes-activas',
-        'ordenes-historial-maquinista'
-    ]
-};
+        cotizador: ['ordenes-activas', 'ordenes-revision', 'ordenes-historial'],
+        'diseñador': ['ordenes-activas', 'ordenes-historial-disenador'],
+        maquinista: ['ordenes-activas', 'ordenes-historial-maquinista']
+    };
 
     const esAdmin = rolUsuario === 'administrador';
-    const botonesPermitidos =
-        botonesPorRol[rolUsuario] || [];
-
-    const submenusPermitidos =
-        submenusPorRol[rolUsuario];
+    const botonesPermitidos = botonesPorRol[rolUsuario] || [];
+    const submenusPermitidos = submenusPorRol[rolUsuario] || [];
+    btnMenuDashboard.dataset.view = rolUsuario === 'cotizador' ? 'dashboard-cotizador' : 'dashboard';
+    submenuCotizaciones.querySelector('[data-view="cotizaciones"]').hidden = !esAdmin;
 
     menuItems.forEach(item => {
-        const visible = esAdmin
-            ? true
-            : botonesPermitidos.includes(item.dataset.view) ||
-              botonesPermitidos.includes(item.id);
-        item.style.display = visible ? '' : 'none';
-    });
-
-    const submenuCotizaciones = document.querySelectorAll('#submenuCotizaciones .submenu-item');
-    submenuCotizaciones.forEach(subitem => {
-        const visible = esAdmin || rolUsuario === 'cotizador';
-        subitem.style.display = visible ? '' : 'none';
-    });
-
-    const submenuProcesosItems = document.querySelectorAll('#submenuProcesos .submenu-item');
-    submenuProcesosItems.forEach(subitem => {
-        subitem.style.display = esAdmin ? '' : 'none';
+        item.hidden = !botonesPermitidos.includes(item.dataset.view) &&
+            !botonesPermitidos.includes(item.id);
     });
 
     submenuOrdenesItems.forEach(subitem => {
-        const visible = esAdmin
-            ? true
-            : !submenusPermitidos ||
-              submenusPermitidos.includes(subitem.dataset.view);
-        subitem.style.display = visible ? '' : 'none';
+        subitem.hidden = !esAdmin && !submenusPermitidos.includes(subitem.dataset.view);
     });
 
-    if (esAdmin) {
-        abrirSubmenuPorId('submenuCotizaciones');
-        abrirSubmenuPorId('submenuOrdenes');
-        abrirSubmenuPorId('submenuProcesos');
-        const btnCot = document.getElementById('btnMenuCotizaciones');
-        const btnOrd = document.getElementById('btnMenuOrdenes');
-        const btnProc = document.getElementById('btnMenuProcesos');
-        if (btnCot) btnCot.setAttribute('aria-expanded', 'true');
-        if (btnOrd) btnOrd.setAttribute('aria-expanded', 'true');
-        if (btnProc) btnProc.setAttribute('aria-expanded', 'true');
-    } else if (rolUsuario === 'diseñador' || rolUsuario === 'maquinista') {
-        submenuOrdenes?.classList.add('abierto');
-    }
-
-  const menuProcesosSistema = document.getElementById('menuProcesosSistema');
-    if (menuProcesosSistema) {
-        menuProcesosSistema.style.display = esAdmin ? '' : 'none';
-    }
-
-    pintarMapaModulosAdmin();
+    establecerSubmenu(btnMenuCotizaciones, submenuCotizaciones, false);
+    establecerSubmenu(btnMenuOrdenes, submenuOrdenes, false);
 
     console.log(
         '🔐 Menú configurado para:',
@@ -1267,152 +1156,54 @@ function configurarFiltroEstadoOTPorRol() {
 // NAVEGACIÓN
 // ==========================================
 
-menuItems.forEach(item => {
+function establecerSubmenu(boton, submenu, abierto) {
+    submenu.classList.toggle('abierto', abierto);
+    boton.setAttribute('aria-expanded', String(abierto));
+}
 
-    // Cotizaciones y Órdenes de Trabajo
-    // solo abren/cierran sus respectivos submenús.
-    if (
-        item.id === 'btnMenuCotizaciones' ||
-        item.id === 'btnMenuOrdenes' ||
-        item.id === 'btnMenuProcesos' // nicole estubo aqui
-    ) {
-        return;
-    }
+for (const [boton, submenu] of [
+    [btnMenuCotizaciones, submenuCotizaciones],
+    [btnMenuOrdenes, submenuOrdenes]
+]) {
+    boton.addEventListener('click', () => {
+        establecerSubmenu(boton, submenu, !submenu.classList.contains('abierto'));
+    });
+}
 
-    item.addEventListener('click', () => {
+botonesNavegacion.forEach(boton => {
+    boton.addEventListener('click', () => mostrarVista(boton.dataset.view));
+});
 
-        const vista = item.dataset.view;
+document.querySelectorAll('#view-dashboard button[data-destino]').forEach(boton => {
+    boton.addEventListener('click', () => {
+        if (boton.dataset.destino === 'ordenes-activas') {
+            filtroEstadoOT.value = '';
+            filtroPrioridadOT.value = boton.dataset.prioridad || '';
+        }
+        mostrarVista(boton.dataset.destino);
+        pageTitle.focus();
+    });
+});
 
-        menuItems.forEach(menu => {
-            menu.classList.remove('active');
-        });
-
-        submenuItems.forEach(subitem => {
-            subitem.classList.remove('active');
-        });
-
-        submenuOrdenesItems.forEach(subitem => {
-            subitem.classList.remove('active');
-        });
-
-        item.classList.add('active');
-
-        mostrarVista(vista);
-
+function marcarVistaEnMenu(vista) {
+    const destino = vista === 'ordenes' ? 'ordenes-activas' : vista;
+    botonesNavegacion.forEach(boton => {
+        const actual = !boton.hidden && boton.dataset.view === destino;
+        boton.classList.toggle('active', actual);
+        if (actual) {
+            boton.setAttribute('aria-current', 'page');
+        } else {
+            boton.removeAttribute('aria-current');
+        }
     });
 
-});
-
-
-/* ==========================================
-   SUBMENÚ COTIZACIONES
-========================================== */
-
-btnMenuCotizaciones?.addEventListener(
-    'click',
-    () => {
-
-        submenuCotizaciones.classList.toggle(
-            'abierto'
-        );
-
+    if (submenuCotizaciones.querySelector('[aria-current="page"]')) {
+        establecerSubmenu(btnMenuCotizaciones, submenuCotizaciones, true);
     }
-);
-
-
-/* ==========================================
-   SUBMENÚ ÓRDENES DE TRABAJO
-========================================== */
-
-btnMenuOrdenes?.addEventListener(
-    'click',
-    () => {
-
-        submenuOrdenes.classList.toggle(
-            'abierto'
-        );
-
+    if (submenuOrdenes.querySelector('[aria-current="page"]')) {
+        establecerSubmenu(btnMenuOrdenes, submenuOrdenes, true);
     }
-);
-
-// nicole estubo aqui
-const btnMenuProcesos =
-    document.getElementById('btnMenuProcesos');
-
-const submenuProcesos =
-    document.getElementById('submenuProcesos');
-
-btnMenuProcesos?.addEventListener(
-    'click',
-    () => {
-
-        const abierto = submenuProcesos.classList.toggle(
-            'abierto'
-        );
-
-        btnMenuProcesos.setAttribute(
-            'aria-expanded',
-            abierto ? 'true' : 'false'
-        );
-
-    }
-);
-
-
-/* ==========================================
-   OPCIONES DE COTIZACIONES
-========================================== */
-
-submenuItems.forEach(item => {
-
-    item.addEventListener(
-        'click',
-        () => {
-
-            submenuItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            submenuOrdenesItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            item.classList.add('active');
-
-            mostrarVista(item.dataset.view);
-
-        }
-    );
-
-});
-
-
-/* ==========================================
-   OPCIONES DE ÓRDENES DE TRABAJO
-========================================== */
-
-submenuOrdenesItems.forEach(item => {
-
-    item.addEventListener(
-        'click',
-        () => {
-
-            submenuItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            submenuOrdenesItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            item.classList.add('active');
-
-            mostrarVista(item.dataset.view);
-
-        }
-    );
-
-});
+}
 
 const filtroEstadoOT =
     document.getElementById('filtroEstadoOT');
@@ -2157,42 +1948,59 @@ function pintarGraficoCpu(recursos = {}) {
 
 function pintarEventosProcesos(eventos, { conFecha = false } = {}) {
     const lista = document.getElementById('listaEventos');
+    const paginacion = document.getElementById('paginacionAlertas');
     if (!lista) return;
 
-    if (!eventos.length) {
+    const alertas = eventos.filter(evento => evento.nivel === 'WARNING' || evento.nivel === 'ERROR');
+    if (!alertas.length) {
         const mensaje = conFecha
-            ? 'Sin alertas WARNING o ERROR en el rango seleccionado.'
-            : 'Sin alertas WARNING o ERROR todavía.';
-        lista.replaceChildren(filaTablaVacia(6, mensaje));
+            ? 'Sin avisos ni errores en el rango seleccionado.'
+            : 'Sin avisos ni errores registrados.';
+        lista.replaceChildren(filaTablaVacia(5, mensaje));
+        paginacion.replaceChildren();
         return;
     }
 
-    lista.replaceChildren();
     const formatoHora = conFecha ? fechaHoraRegistro : horaRegistro;
-    eventos
-        .filter(evento => evento.nivel === 'WARNING' || evento.nivel === 'ERROR')
-        .forEach(evento => {
-            const apis = Array.isArray(evento.apis) && evento.apis.length
-                ? evento.apis.map(item => `${item.api} ×${item.cantidad}`).join(' · ')
-                : '—';
+    const porPagina = 10;
+    const totalPaginas = Math.ceil(alertas.length / porPagina);
+    function pintarPagina(pagina) {
+        lista.replaceChildren();
+        const inicio = (pagina - 1) * porPagina;
+        for (const evento of alertas.slice(inicio, inicio + porPagina)) {
+            const detalle = evento.detalle || '';
+            const apis = Array.isArray(evento.apis)
+                ? evento.apis.filter(item => !detalle.includes(item.api))
+                : [];
             const fila = llenarFilaTabla([
                 formatoHora(evento.en),
                 nombreTareaProceso(evento.codigo, evento.nombre),
-                evento.nivel,
+                '',
                 evento.valor === null || evento.valor === undefined
                     ? '—'
                     : `${evento.valor} ${evento.unidad || ''}`.trim(),
-                apis,
-                evento.detalle || ''
+                ''
             ]);
-            if (evento.nivel === 'ERROR') fila.classList.add('fila-api-fallida');
-            else if (evento.nivel === 'WARNING') fila.classList.add('fila-api-mixta');
+            const nivel = document.createElement('span');
+            nivel.className = 'insignia-nivel ' + evento.nivel.toLowerCase();
+            nivel.textContent = evento.nivel === 'ERROR' ? 'Error' : 'Aviso';
+            fila.cells[2].append(nivel);
+            if (detalle || apis.length) {
+                const desplegable = document.createElement('details');
+                const titulo = document.createElement('summary');
+                titulo.textContent = 'Ver detalle';
+                const descripcion = document.createElement('p');
+                descripcion.textContent = [detalle, ...apis.map(item => `${item.api} ×${item.cantidad}`)].filter(Boolean).join(' · ');
+                desplegable.append(titulo, descripcion);
+                fila.cells[4].append(desplegable);
+            } else {
+                fila.cells[4].textContent = '—';
+            }
             lista.append(fila);
-        });
-
-    if (!lista.children.length) {
-        lista.replaceChildren(filaTablaVacia(6, 'Sin alertas WARNING o ERROR todavía.'));
+        }
+        mostrarPaginacion(paginacion, { pagina, totalPaginas }, pintarPagina);
     }
+    pintarPagina(1);
 }
 
 function pintarPlanMonitoreo(plan) {
@@ -2416,9 +2224,9 @@ function pintarMetricasProcesos(datos) {
             datos.traficoFuente === 'mongodb-ventana-prueba'
                 ? 'Tráfico y fallos de la última prueba k6 (ventana en MongoDB).'
                 : datos.traficoFuente === 'mongodb-dia'
-                  ? 'Tráfico y fallos del día (MongoDB, no se borran cada 5 min).'
+                    ? 'Tráfico y fallos del día guardados en MongoDB.'
                   : 'Tráfico de esta sesión en memoria.';
-        estado.textContent = `Actualizado ${horaRegistro(datos.generadoEn)}. ${fuente} Usa «Actualizar» cuando quieras refrescar.`;
+        estado.textContent = `Actualizado ${horaRegistro(datos.generadoEn)} · ${fuente}`;
     }
 
     pintarResumenProcesos(datos);
@@ -2624,10 +2432,6 @@ function enlazarBotonesLimpiarMonitoreo() {
 }
 
 enlazarBotonesLimpiarMonitoreo();
-
-document.getElementById('btnAbrirPruebaDesdeMonitoreo')?.addEventListener('click', () => {
-    abrirPanelPruebas();
-});
 
 document.getElementById('btnRegistrarEvidenciaRestablecer')?.addEventListener('click', async () => {
     try {
@@ -3491,11 +3295,9 @@ function actualizarResumenDocumento(meta, lote) {
 
     if (meta?.id === 'propuesta-2') {
         const vol = lote?.volumenOt ?? document.getElementById('pruebaVolumenOt')?.value;
-        vusEl.textContent =
-            `4 sesiones en paralelo (1 cotizador + 1 diseñador + 1 maquinista + 1 administrador)`;
-        durEl.textContent = etiquetaDuracionPrueba(lote?.duracionSegundos || 600);
-        rolEl.textContent =
-            `Multirrol automático · volumen OT referencia: ${vol || '?'} (preparar datos en BD).`;
+        vusEl.textContent = '4 usuarios virtuales';
+        durEl.textContent = '10 minutos';
+        rolEl.textContent = `Uno por perfil · ${vol || '—'} OT de referencia`;
         return;
     }
 
@@ -3682,7 +3484,7 @@ function aplicarLoteDocumento(loteId) {
     const grupoVolumen = document.getElementById('grupoVolumenOtPrueba');
     const volumenOt = document.getElementById('pruebaVolumenOt');
     if (grupoVolumen && volumenOt && lote.volumenOt != null) {
-        grupoVolumen.hidden = false;
+        grupoVolumen.hidden = true;
         volumenOt.value = String(lote.volumenOt);
     } else if (grupoVolumen && meta?.volumenesOt?.length) {
         grupoVolumen.hidden = false;
@@ -4407,6 +4209,7 @@ document.querySelector('.pestanas-procesos')?.addEventListener('keydown', evento
 });
 
 function mostrarVista(vista) {
+    if (vista === 'dashboard' && rolUsuario !== 'administrador') return;
     if (vista === 'dashboard-cotizador' && rolUsuario !== 'cotizador') return;
 
     sessionStorage.setItem(
@@ -4414,15 +4217,7 @@ function mostrarVista(vista) {
         vista
     );
 
-    menuItems.forEach(item => {
-
-    item.classList.remove('active');
-
-    if (item.dataset.view === vista) {
-        item.classList.add('active');
-    }
-
-});
+    marcarVistaEnMenu(vista);
 
     vistaDashboard?.classList.add('view-hidden');
     vistaDashboardCotizador.classList.add('view-hidden');
@@ -4456,7 +4251,7 @@ function mostrarVista(vista) {
             'Dashboard';
 
         pageDescription.textContent =
-            'Gestión y seguimiento de órdenes de trabajo';
+            'Resumen de la operación';
 
         cargarDashboard();
 
@@ -4497,8 +4292,8 @@ function mostrarVista(vista) {
 
     if (vista === 'procesos-sistema') {
         document.getElementById('view-procesos-sistema')?.classList.remove('view-hidden');
-        pageTitle.textContent = 'Gestión de Procesos del sistema';
-        pageDescription.textContent = 'Monitoreo 12.2 en web: recolección, reglas Info/Warning/Error, prueba y evidencia';
+        pageTitle.textContent = 'Monitoreo';
+        pageDescription.textContent = 'Tráfico, alertas y pruebas de capacidad';
         iniciarMapaApis();
     }
 
@@ -4604,36 +4399,14 @@ function mostrarVista(vista) {
 
     }
 
-    if (vista === 'ordenes-historial-disenador') {
-
-    vistaHistorialDisenador?.classList.remove(
-        'view-hidden'
-    );
-
-    pageTitle.textContent =
-        'Historial de mis trabajos';
-
-    pageDescription.textContent =
-        'Órdenes de trabajo finalizadas y entregadas en las que has participado';
-
-    cargarHistorialDisenador();
-
-    }
-
-    if (vista ==='ordenes-historial-maquinista') {
-
-        vistaHistorialMaquinista?.classList.remove(
-            'view-hidden'
-        );
-
-        pageTitle.textContent =
-            'Historial de mis trabajos';
-
-        pageDescription.textContent =
-            'Órdenes de trabajo finalizadas y entregadas en las que has participado';
-
-        cargarHistorialMaquinista();
-
+    const historialOperativo = historialesOperativos[vista];
+    if (historialOperativo) {
+        historialOperativo.panel.classList.remove('view-hidden');
+        pageTitle.textContent = historialOperativo.titulo;
+        pageDescription.textContent = esAdministradorSesion()
+            ? 'Órdenes finalizadas o entregadas con registros de ' + historialOperativo.actividad
+            : 'Órdenes finalizadas o entregadas en las que participaste';
+        cargarBandeja(historialOperativo);
     }
 
     if (vista === 'cotizar-mano-obra') {
@@ -4725,228 +4498,6 @@ function mostrarVista(vista) {
 
 
 }
-    async function cargarHistorialDisenador() {
-
-    const tabla =
-        document.getElementById(
-            'tablaOTHistorialDisenador'
-        );
-
-    if (!tabla) {
-        return;
-    }
-
-    tabla.innerHTML = `
-        <tr>
-            <td colspan="5">
-                Cargando historial...
-            </td>
-        </tr>
-    `;
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/ordenes-trabajo/historial-disenador'
-            );
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-
-            throw new Error(
-                datos.error ||
-                'Error al obtener historial'
-            );
-
-        }
-
-        const ordenes =
-            datos.ordenes || [];
-
-        tabla.innerHTML = '';
-
-        if (ordenes.length === 0) {
-
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="5">
-                        No tienes trabajos finalizados o entregados registrados.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        ordenes.forEach(ot => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>
-                    <strong>
-                        ${ot.codigo_ot}
-                    </strong>
-                </td>
-
-                <td>
-                    ${ot.codigo_cotizacion}
-                </td>
-
-                <td>
-                    ${ot.fecha_requerida}
-                </td>
-
-                <td>
-                    ${ot.hora_requerida}
-                </td>
-
-                <td>
-                    <button
-                        type="button"
-                        class="secondary-button"
-                        onclick="verOT(${ot.id_ot})">
-                        Ver OT
-                    </button>
-                </td>
-            `;
-
-            tabla.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            'Error cargando historial del diseñador:',
-            error
-        );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5">
-                    Error al cargar el historial.
-                </td>
-            </tr>
-        `;
-
-    }
-}
-
-    async function cargarHistorialMaquinista() {
-
-    const tabla =
-        document.getElementById(
-            'tablaOTHistorialMaquinista'
-        );
-
-    if (!tabla) {
-        return;
-    }
-
-    tabla.innerHTML = `
-        <tr>
-            <td colspan="5">
-                Cargando historial...
-            </td>
-        </tr>
-    `;
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/ordenes-trabajo/historial-maquinista'
-            );
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                datos.error ||
-                'Error al obtener historial'
-            );
-        }
-
-        const ordenes =
-            datos.ordenes || [];
-
-        tabla.innerHTML = '';
-
-        if (ordenes.length === 0) {
-
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="5">
-                        No tienes trabajos finalizados o entregados registrados.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        ordenes.forEach(ot => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>
-                    <strong>
-                        ${ot.codigo_ot}
-                    </strong>
-                </td>
-
-                <td>
-                    ${ot.codigo_cotizacion}
-                </td>
-
-                <td>
-                    ${ot.fecha_requerida}
-                </td>
-
-                <td>
-                    ${ot.hora_requerida}
-                </td>
-
-                <td>
-                    <button
-                        type="button"
-                        class="secondary-button"
-                        onclick="verOT(${ot.id_ot})">
-                        Ver OT
-                    </button>
-                </td>
-            `;
-
-            tabla.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            'Error cargando historial del maquinista:',
-            error
-        );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5">
-                    Error al cargar el historial.
-                </td>
-            </tr>
-        `;
-
-    }
-}
-
 // ==========================================
 // PAGINACIÓN DE LISTADOS
 // ==========================================
@@ -5220,51 +4771,27 @@ async function cargarResumenOTCotizador() {
 }
 
 async function cargarDashboard() {
-
+    const estado = document.getElementById('estadoDashboardAdmin');
+    estado.textContent = 'Cargando indicadores…';
+    estado.hidden = false;
     try {
+        const respuesta = await fetchSeguro('/api/dashboard');
+        if (!respuesta.ok) throw new Error('No se pudieron cargar los indicadores.');
+        const { totalCotizaciones, bandejaActiva } = await respuesta.json();
+        const formato = new Intl.NumberFormat('es-PE');
 
-        const respuesta =
-            await fetchSeguro('/api/dashboard');
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-
-            throw new Error(
-                datos.error ||
-                'No se pudieron cargar las estadísticas'
-            );
-
-        }
-
-        document.getElementById('totalCotizaciones')
-            .textContent =
-            datos.totalCotizaciones;
-
-        document.getElementById('totalOT')
-            .textContent =
-            datos.totalOT;
-
-        document.getElementById('totalPrioritarias')
-            .textContent =
-            datos.totalPrioritarias;
-
-        document.getElementById('totalRetrasadas')
-            .textContent =
-            datos.totalRetrasadas;
-
-        pintarMapaModulosAdmin();
-
+        document.getElementById('totalCotizaciones').textContent = formato.format(totalCotizaciones);
+        document.getElementById('totalOTActivas').textContent = formato.format(bandejaActiva.total);
+        document.getElementById('totalPrioritariasActivas').textContent = formato.format(bandejaActiva.prioritarias);
+        document.getElementById('totalRetrasadasActivas').textContent = formato.format(bandejaActiva.retrasadas);
+        estado.hidden = true;
     } catch (error) {
-
-        console.error(
-            '❌ Error cargando dashboard:',
-            error
-        );
-        pintarMapaModulosAdmin();
+        vistaDashboard.querySelectorAll('.card-acceso strong').forEach(indicador => {
+            indicador.textContent = '—';
+        });
+        estado.textContent = 'No se pudieron cargar los indicadores. Puedes abrir las listas desde las tarjetas.';
+        console.error('Error cargando el dashboard:', error);
     }
-
 }
 
 
@@ -7906,16 +7433,6 @@ const datosCotizacion = {
 
                 mostrarVista('cotizaciones-diseno');
 
-                // Dejar abierto el submenú y resaltar la opción
-                submenuCotizaciones?.classList.add('abierto');
-
-                submenuItems.forEach(subitem => {
-                    subitem.classList.toggle(
-                        'active',
-                        subitem.dataset.view === 'cotizaciones-diseno'
-                    );
-                });
-
             } else {
 
                 mostrarVista('dashboard');
@@ -8154,90 +7671,195 @@ window.volverOrdenes = function() {
     mostrarVista(vistaAnteriorOT);
 };
 
-async function cargarCotizacionesDiseno() {
+const historialOT = {
+    recurso: 'ordenes-trabajo', campoRegistros: 'ordenes', campoId: 'id_ot',
+    etiquetaCodigo: 'Código de OT', nombreRegistros: 'órdenes',
+    celdas: ot => [ot.codigo_ot, ot.codigo_cotizacion, fechaRequeridaEnBandeja(ot)],
+    accion: 'Ver OT', abrir: verOT
+};
+
+const historialesOperativos = {
+    'ordenes-historial-disenador': {
+        ...historialOT, panel: vistaHistorialDisenador,
+        cuerpo: 'tablaOTHistorialDisenador', ruta: 'historial-disenador',
+        titulo: 'Historial de diseño', actividad: 'diseño'
+    },
+    'ordenes-historial-maquinista': {
+        ...historialOT, panel: vistaHistorialMaquinista,
+        cuerpo: 'tablaOTHistorialMaquinista', ruta: 'historial-maquinista',
+        titulo: 'Historial de impresión', actividad: 'impresión'
+    }
+};
+
+const bandejasCotizaciones = {
+    diseno: {
+        cuerpo: 'tablaCotizacionesDiseno', ruta: 'diseno-pendientes',
+        celdas: c => [c.codigo_cotizacion, c.tipo_producto, c.tamaño, c.material, c.cantidad,
+            costoEnBandeja(c.costo_produccion), fechaRequeridaEnBandeja(c)],
+        accion: 'Cotizar', abrir: abrirCotizacionDiseno
+    },
+    pendientesDiseno: {
+        cuerpo: 'tablaCotizacionesDisenoCotizador', ruta: 'pendientes-disenador',
+        celdas: c => [...datosBasicosCotizacion(c), c.cantidad, costoEnBandeja(c.costo_produccion),
+            fechaRequeridaEnBandeja(c), c.estado]
+    },
+    aprobacion: {
+        cuerpo: 'tablaCotizacionesAprobacion', ruta: 'pendientes-aprobacion',
+        celdas: c => [...datosBasicosCotizacion(c), costoEnBandeja(c.costo_produccion),
+            costoEnBandeja(c.mano_obra_diseño), costoEnBandeja(c.total)],
+        accion: 'Revisar', abrir: verCotizacionAprobacion
+    },
+    aprobadas: {
+        cuerpo: 'tablaHistorialAprobadas', ruta: 'historial/aprobadas', celdas: celdasHistorialCotizacion,
+        accion: 'Ver detalle', abrir: verCotizacion
+    },
+    rechazadas: {
+        cuerpo: 'tablaHistorialRechazadas', ruta: 'historial/rechazadas', celdas: celdasHistorialCotizacion,
+        accion: 'Ver detalle', abrir: verCotizacion
+    }
+};
+
+function datosBasicosCotizacion(cotizacion) {
+    return [cotizacion.codigo_cotizacion, cotizacion.cliente, cotizacion.tipo_producto];
+}
+
+function celdasHistorialCotizacion(cotizacion) {
+    return [...datosBasicosCotizacion(cotizacion), cotizacion.cantidad, costoEnBandeja(cotizacion.total),
+        cotizacion.estado, cotizacion.fecha_actualizacion];
+}
+
+function costoEnBandeja(valor) {
+    return valor != null && Number.isFinite(Number(valor)) ? 'S/ ' + Number(valor).toFixed(2) : '—';
+}
+
+function fechaRequeridaEnBandeja(cotizacion) {
+    return [cotizacion.fecha_requerida, cotizacion.hora_requerida].filter(Boolean).join(' ');
+}
+
+function prepararBandeja(bandeja) {
+    const cuerpo = document.getElementById(bandeja.cuerpo);
+    const tabla = cuerpo.closest('table');
+    const columnas = [...tabla.tHead.rows[0].cells].map(celda => celda.textContent.trim());
+    const barra = document.createElement('div');
+    barra.className = 'bandeja-controles';
+    barra.innerHTML = `
+        <form class="bandeja-busqueda" role="search">
+            <input type="search" name="codigo" aria-label="Código de cotización"
+                placeholder="Código de cotización" maxlength="64">
+            <button type="submit" class="secondary-button">Buscar</button>
+        </form>
+        <div class="bandeja-paginas">
+            <p class="bandeja-conteo" role="status"></p>
+            <div class="pagination"></div>
+        </div>`;
+    tabla.closest('.table-container').before(barra);
+
+    bandeja.estado = {
+        cuerpo, columnas, pagina: 1, codigo: '', solicitud: 0,
+        conteo: barra.querySelector('.bandeja-conteo'),
+        paginacion: barra.querySelector('.pagination')
+    };
+    const formulario = barra.querySelector('form');
+    const campoCodigo = formulario.elements.codigo;
+    if (bandeja.etiquetaCodigo) {
+        campoCodigo.setAttribute('aria-label', bandeja.etiquetaCodigo);
+        campoCodigo.placeholder = bandeja.etiquetaCodigo;
+    }
+    formulario.addEventListener('submit', evento => {
+        evento.preventDefault();
+        bandeja.estado.codigo = campoCodigo.value.trim();
+        cargarBandeja(bandeja, 1);
+    });
+    campoCodigo.addEventListener('search', () => {
+        if (campoCodigo.value === '' && bandeja.estado.codigo) {
+            formulario.requestSubmit();
+        }
+    });
+}
+
+function mostrarMensajeBandeja(estado, mensaje) {
+    estado.cuerpo.replaceChildren();
+    const fila = estado.cuerpo.insertRow();
+    fila.setAttribute('role', 'row');
+    const celda = fila.insertCell();
+    celda.setAttribute('role', 'cell');
+    celda.colSpan = estado.columnas.length;
+    celda.textContent = mensaje;
+}
+
+function llevarAInicioBandeja(bandeja) {
+    if (bandeja.recurso === 'ordenes-trabajo' && window.matchMedia('(max-width: 550px)').matches) {
+        pageTitle.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } else {
+        window.scrollTo({ top: 0 });
+    }
+}
+
+async function cargarBandeja(bandeja, pagina) {
+    if (!bandeja.estado) prepararBandeja(bandeja);
+    const estado = bandeja.estado;
+    const solicitud = ++estado.solicitud;
+    const codigo = estado.codigo;
+    const parametros = new URLSearchParams({ pagina: pagina ?? estado.pagina, codigo });
+    const recurso = bandeja.recurso ?? 'cotizaciones';
+    const nombreRegistros = bandeja.nombreRegistros ?? 'cotizaciones';
+    estado.cuerpo.setAttribute('aria-busy', 'true');
+    estado.conteo.textContent = 'Cargando ' + nombreRegistros + '…';
 
     try {
-
-        const respuesta =
-            await fetchSeguro('/api/cotizaciones/diseno-pendientes');
-
-        const cotizaciones =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                cotizaciones.error ||
-                'No se pudieron cargar las cotizaciones'
-            );
+        const respuesta = await fetchSeguro('/api/' + recurso + '/' + bandeja.ruta + '?' + parametros);
+        if (!respuesta.ok) throw new Error('No se pudo cargar la bandeja.');
+        const datos = await respuesta.json();
+        if (solicitud !== estado.solicitud) return;
+        estado.pagina = datos.pagina;
+        const registros = datos[bandeja.campoRegistros ?? 'cotizaciones'];
+        if (!registros.length) {
+            mostrarMensajeBandeja(estado, 'No hay ' + nombreRegistros + (codigo ? ' con ese código.' : ' en esta bandeja.'));
+            estado.conteo.textContent = '0 ' + nombreRegistros;
+        } else {
+            estado.cuerpo.replaceChildren();
+            for (const registro of registros) {
+                const fila = estado.cuerpo.insertRow();
+                fila.setAttribute('role', 'row');
+                const valores = bandeja.celdas(registro);
+                for (const [indice, valor] of valores.entries()) {
+                    const celda = fila.insertCell();
+                    celda.setAttribute('role', 'cell');
+                    celda.dataset.etiqueta = estado.columnas[indice];
+                    celda.textContent = valor === '' || valor == null ? '—' : valor;
+                }
+                if (bandeja.accion) {
+                    const celda = fila.insertCell();
+                    celda.setAttribute('role', 'cell');
+                    celda.className = 'bandeja-accion';
+                    const boton = document.createElement('button');
+                    boton.type = 'button';
+                    boton.className = 'btn-primary';
+                    boton.textContent = bandeja.accion;
+                    boton.addEventListener('click', () => {
+                        llevarAInicioBandeja(bandeja);
+                        bandeja.abrir(registro[bandeja.campoId ?? 'id_cotizacion']);
+                    });
+                    celda.append(boton);
+                }
+            }
+            const desde = (datos.pagina - 1) * datos.porPagina + 1;
+            estado.conteo.textContent = desde + '–' + (desde + registros.length - 1) + ' de ' + datos.totalRegistros;
         }
-
-        const cuerpo =
-            document.getElementById(
-                'tablaCotizacionesDiseno'
-            );
-
-        cuerpo.innerHTML = '';
-
-        if (cotizaciones.length === 0) {
-
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="8">
-                        No hay cotizaciones pendientes de evaluación.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        cotizaciones.forEach(cotizacion => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>${cotizacion.codigo_cotizacion}</td>
-
-                <td>${cotizacion.tipo_producto}</td>
-
-                <td>${cotizacion.tamaño}</td>
-
-                <td>${cotizacion.material}</td>
-
-                <td>${cotizacion.cantidad}</td>
-
-                <td>
-                    S/ ${Number(
-                        cotizacion.costo_produccion
-                    ).toFixed(2)}
-                </td>
-
-                <td>
-                    ${cotizacion.fecha_requerida}
-                    ${cotizacion.hora_requerida}
-                </td>
-
-                <td>
-                    <button
-                        class="btn-primary"
-                        onclick="abrirCotizacionDiseno(${cotizacion.id_cotizacion})">
-                        Cotizar
-                    </button>
-                </td>
-            `;
-
-            cuerpo.appendChild(fila);
-        });
-
+        mostrarPaginacion(estado.paginacion, datos, siguiente => cargarBandeja(bandeja, siguiente));
+        if (estado.cuerpo.getClientRects().length) llevarAInicioBandeja(bandeja);
     } catch (error) {
-
-        console.error(
-            '❌ Error cargando cotizaciones de diseño:',
-            error
-        );
-
+        if (solicitud !== estado.solicitud) return;
+        mostrarMensajeBandeja(estado, 'No se pudieron cargar las ' + nombreRegistros + '. Intenta buscar de nuevo.');
+        estado.conteo.textContent = '';
+        console.error(error);
+    } finally {
+        if (solicitud === estado.solicitud) estado.cuerpo.removeAttribute('aria-busy');
     }
+}
+
+function cargarCotizacionesDiseno() {
+    return cargarBandeja(bandejasCotizaciones.diseno);
 }
 
 async function abrirCotizacionDiseno(id) {
@@ -8523,357 +8145,22 @@ async function enviarPropuestaDiseno(id) {
     }
 }
 
-async function cargarCotizacionesPendientesDisenador() {
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/cotizaciones/pendientes-disenador'
-            );
-
-        const cotizaciones =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                cotizaciones.error ||
-                'No se pudieron cargar las cotizaciones'
-            );
-        }
-
-        const cuerpo =
-            document.getElementById(
-                'tablaCotizacionesDisenoCotizador'
-            );
-
-        cuerpo.innerHTML = '';
-
-        if (cotizaciones.length === 0) {
-
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="7">
-                        No hay cotizaciones pendientes de diseñador.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        cotizaciones.forEach(cotizacion => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>${cotizacion.codigo_cotizacion}</td>
-                <td>${cotizacion.cliente}</td>
-                <td>${cotizacion.tipo_producto}</td>
-                <td>${cotizacion.cantidad}</td>
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.costo_produccion
-                    ).toFixed(2)}
-                </td>
-                <td>
-                    ${cotizacion.fecha_requerida}
-                    ${cotizacion.hora_requerida}
-                </td>
-                <td>
-                    ${cotizacion.estado}
-                </td>
-            `;
-
-            cuerpo.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            '❌ Error cargando pendientes de diseñador:',
-            error
-        );
-    }
+function cargarCotizacionesPendientesDisenador() {
+    return cargarBandeja(bandejasCotizaciones.pendientesDiseno);
 }
 
-async function cargarCotizacionesPendientesAprobacion() {
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/cotizaciones/pendientes-aprobacion'
-            );
-
-        const cotizaciones =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                cotizaciones.error ||
-                'No se pudieron cargar las cotizaciones'
-            );
-        }
-
-        const cuerpo =
-            document.getElementById(
-                'tablaCotizacionesAprobacion'
-            );
-
-        cuerpo.innerHTML = '';
-
-        if (cotizaciones.length === 0) {
-
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="7">
-                        No hay cotizaciones pendientes de aprobación.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        cotizaciones.forEach(cotizacion => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>${cotizacion.codigo_cotizacion}</td>
-                <td>${cotizacion.cliente}</td>
-                <td>${cotizacion.tipo_producto}</td>
-
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.costo_produccion
-                    ).toFixed(2)}
-                </td>
-
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.mano_obra_diseño
-                    ).toFixed(2)}
-                </td>
-
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.total
-                    ).toFixed(2)}
-                </td>
-
-                <td>
-                    <button
-                        class="btn-primary"
-                        onclick="verCotizacionAprobacion(
-                            ${cotizacion.id_cotizacion}
-                        )">
-                        Revisar
-                    </button>
-                </td>
-            `;
-
-            cuerpo.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            '❌ Error cargando pendientes de aprobación:',
-            error
-        );
-    }
+function cargarCotizacionesPendientesAprobacion() {
+    return cargarBandeja(bandejasCotizaciones.aprobacion);
 }
 
 
-async function cargarHistorialAprobadas() {
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/cotizaciones/historial/aprobadas'
-            );
-
-        const cotizaciones =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                cotizaciones.error ||
-                'No se pudieron cargar las aprobadas'
-            );
-        }
-
-        const cuerpo =
-            document.getElementById(
-                'tablaHistorialAprobadas'
-            );
-
-        cuerpo.innerHTML = '';
-
-        if (cotizaciones.length === 0) {
-
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="8">
-                        No hay cotizaciones aprobadas.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        cotizaciones.forEach(cotizacion => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>${cotizacion.codigo_cotizacion}</td>
-
-                <td>${cotizacion.cliente}</td>
-
-                <td>${cotizacion.tipo_producto}</td>
-
-                <td>${cotizacion.cantidad}</td>
-
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.total
-                    ).toFixed(2)}
-                </td>
-
-                <td>${cotizacion.estado}</td>
-
-                <td>${cotizacion.fecha_actualizacion}</td>
-
-                <td>
-                    <button
-                        class="btn-primary"
-                        onclick="verCotizacion(
-                            ${cotizacion.id_cotizacion}
-                        )">
-                        Ver detalle
-                    </button>
-                </td>
-            `;
-
-            cuerpo.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            '❌ Error cargando aprobadas:',
-            error
-        );
-
-    }
-
+function cargarHistorialAprobadas() {
+    return cargarBandeja(bandejasCotizaciones.aprobadas);
 }
 
 
-async function cargarHistorialRechazadas() {
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/cotizaciones/historial/rechazadas'
-            );
-
-        const cotizaciones =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                cotizaciones.error ||
-                'No se pudieron cargar las rechazadas'
-            );
-        }
-
-        const cuerpo =
-            document.getElementById(
-                'tablaHistorialRechazadas'
-            );
-
-        cuerpo.innerHTML = '';
-
-        if (cotizaciones.length === 0) {
-
-            cuerpo.innerHTML = `
-                <tr>
-                    <td colspan="8">
-                        No hay cotizaciones rechazadas.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        cotizaciones.forEach(cotizacion => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>${cotizacion.codigo_cotizacion}</td>
-
-                <td>${cotizacion.cliente}</td>
-
-                <td>${cotizacion.tipo_producto}</td>
-
-                <td>${cotizacion.cantidad}</td>
-
-                <td>
-                    S/
-                    ${Number(
-                        cotizacion.total
-                    ).toFixed(2)}
-                </td>
-
-                <td>${cotizacion.estado}</td>
-
-                <td>${cotizacion.fecha_actualizacion}</td>
-
-                <td>
-                    <button
-                        class="btn-primary"
-                        onclick="verCotizacion(
-                            ${cotizacion.id_cotizacion}
-                        )">
-                        Ver detalle
-                    </button>
-                </td>
-            `;
-
-            cuerpo.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            '❌ Error cargando rechazadas:',
-            error
-        );
-
-    }
-
+function cargarHistorialRechazadas() {
+    return cargarBandeja(bandejasCotizaciones.rechazadas);
 }
 
 // ==========================================
