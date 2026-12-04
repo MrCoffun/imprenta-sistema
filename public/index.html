@@ -298,7 +298,7 @@
                     <button class="card card-acceso" type="button" data-destino="cotizaciones">
                         <span class="card-icon" aria-hidden="true">📋</span>
                         <strong id="totalCotizaciones">—</strong>
-                        <span class="card-acceso-titulo">Todas las cotizaciones</span>
+                        <span class="card-acceso-titulo">Cotizaciones</span>
                         <span class="card-acceso-flecha" aria-hidden="true">→</span>
                     </button>
                     <button class="card card-acceso" type="button" data-destino="ordenes-activas">
@@ -320,6 +320,18 @@
                         <span class="card-acceso-flecha" aria-hidden="true">→</span>
                     </button>
                 </div>
+
+                <section class="bienvenida-dashboard" aria-labelledby="tituloBienvenidaDashboard">
+                    <div>
+                        <h3 id="tituloBienvenidaDashboard">Gestión y seguimiento de órdenes de trabajo</h3>
+                        <p>Revisa la operación y accede a las tareas de administración.</p>
+                    </div>
+                    <div class="accesos-dashboard" aria-label="Accesos rápidos">
+                        <button class="secondary-button" type="button" data-destino="ordenes-revision">Órdenes en revisión</button>
+                        <button class="secondary-button" type="button" data-destino="usuarios">Administrar usuarios</button>
+                        <button class="secondary-button" type="button" data-destino="procesos-sistema">Ver monitoreo</button>
+                    </div>
+                </section>
 
             </div>
 
@@ -432,27 +444,15 @@
             <div id="view-cotizaciones-diseno"
                 class="view-hidden">
 
-                <section class="panel">
-
-                    <div class="panel-header">
-
-                        <div>
-                            <h3>Pendientes de diseñador</h3>
-
-                            <p>
-                                Cotizaciones pendientes de evaluación de mano de obra de diseño
-                            </p>
-                        </div>
-
-                    </div>
+                <section class="panel bandeja-cotizaciones">
 
                     <div class="table-container">
 
-                        <table>
+                        <table role="table">
 
-                            <thead>
+                            <thead role="rowgroup">
 
-                                <tr>
+                                <tr role="row">
                                     <th>Código</th>
                                     <th>Cliente</th>
                                     <th>Producto</th>
@@ -464,9 +464,9 @@
 
                             </thead>
 
-                            <tbody id="tablaCotizacionesDisenoCotizador">
+                            <tbody role="rowgroup" id="tablaCotizacionesDisenoCotizador">
 
-                                <tr>
+                                <tr role="row">
                                     <td colspan="7">
                                         Cargando cotizaciones...
                                     </td>
@@ -490,27 +490,15 @@
             <div id="view-cotizaciones-aprobacion"
                 class="view-hidden">
 
-                <section class="panel">
-
-                    <div class="panel-header">
-
-                        <div>
-                            <h3>Pendientes de aprobación</h3>
-
-                            <p>
-                                Cotizaciones con propuesta de mano de obra lista para revisión
-                            </p>
-                        </div>
-
-                    </div>
+                <section class="panel bandeja-cotizaciones">
 
                     <div class="table-container">
 
-                        <table>
+                        <table role="table">
 
-                            <thead>
+                            <thead role="rowgroup">
 
-                                <tr>
+                                <tr role="row">
                                     <th>Código</th>
                                     <th>Cliente</th>
                                     <th>Producto</th>
@@ -522,9 +510,9 @@
 
                             </thead>
 
-                            <tbody id="tablaCotizacionesAprobacion">
+                            <tbody role="rowgroup" id="tablaCotizacionesAprobacion">
 
-                                <tr>
+                                <tr role="row">
                                     <td colspan="7">
                                         Cargando cotizaciones...
                                     </td>
@@ -548,26 +536,14 @@
                 <div id="view-historial-aprobadas"
                     class="view-hidden">
 
-                    <section class="panel">
-
-                        <div class="panel-header">
-
-                            <div>
-                                <h3>Cotizaciones aprobadas</h3>
-
-                                <p>
-                                    Cotizaciones aceptadas que pueden generar una orden de trabajo
-                                </p>
-                            </div>
-
-                        </div>
+                    <section class="panel bandeja-cotizaciones">
 
                         <div class="table-container">
 
-                            <table>
+                            <table role="table">
 
-                                <thead>
-                                    <tr>
+                                <thead role="rowgroup">
+                                    <tr role="row">
                                         <th>Código</th>
                                         <th>Cliente</th>
                                         <th>Producto</th>
@@ -579,9 +555,9 @@
                                     </tr>
                                 </thead>
 
-                                <tbody id="tablaHistorialAprobadas">
+                                <tbody role="rowgroup" id="tablaHistorialAprobadas">
 
-                                    <tr>
+                                    <tr role="row">
                                         <td colspan="8">
                                             Cargando cotizaciones...
                                         </td>
@@ -605,26 +581,14 @@
                 <div id="view-historial-rechazadas"
                     class="view-hidden">
 
-                    <section class="panel">
-
-                        <div class="panel-header">
-
-                            <div>
-                                <h3>Cotizaciones rechazadas</h3>
-
-                                <p>
-                                    Cotizaciones que no fueron aceptadas por el cliente
-                                </p>
-                            </div>
-
-                        </div>
+                    <section class="panel bandeja-cotizaciones">
 
                         <div class="table-container">
 
-                            <table>
+                            <table role="table">
 
-                                <thead>
-                                    <tr>
+                                <thead role="rowgroup">
+                                    <tr role="row">
                                         <th>Código</th>
                                         <th>Cliente</th>
                                         <th>Producto</th>
@@ -636,9 +600,9 @@
                                     </tr>
                                 </thead>
 
-                                <tbody id="tablaHistorialRechazadas">
+                                <tbody role="rowgroup" id="tablaHistorialRechazadas">
 
-                                    <tr>
+                                    <tr role="row">
                                         <td colspan="8">
                                             Cargando cotizaciones...
                                         </td>
@@ -1223,27 +1187,30 @@
 
             <!-- nicole estubo aqui: vista del módulo de procesos, solo administrador -->
             <div id="view-procesos-sistema" class="view-hidden">
+                <div class="barra-monitoreo">
                 <div class="pestanas-procesos" role="tablist" aria-label="Métricas de procesos">
-                    <button type="button" class="pestana-procesos activa" data-panel="panelMonitoreo" role="tab" aria-selected="true">Monitoreo 12.2</button>
+                    <button type="button" class="pestana-procesos activa" data-panel="panelMonitoreo" role="tab" aria-selected="true">Resumen</button>
                     <button type="button" class="pestana-procesos" data-panel="panelOperaciones" role="tab" aria-selected="false" tabindex="-1">Tráfico</button>
                     <button type="button" class="pestana-procesos" data-panel="panelErrores" role="tab" aria-selected="false" tabindex="-1">Fallos</button>
                     <button type="button" class="pestana-procesos" data-panel="panelIntegridad" role="tab" aria-selected="false" tabindex="-1">Integridad</button>
                     <button type="button" class="pestana-procesos" data-panel="panelRecursos" role="tab" aria-selected="false" tabindex="-1">Recursos</button>
                     <button type="button" class="pestana-procesos" data-panel="panelEventos" role="tab" aria-selected="false" tabindex="-1">Alertas</button>
-                    <button type="button" class="secondary-button" id="btnAbrirPanelPruebas">Tests K6</button>
+                </div>
+                <div class="acciones-monitoreo" aria-label="Acciones de monitoreo">
                     <button type="button" class="secondary-button" id="btnActualizarMapaApis">Actualizar</button>
-                    <button type="button" class="secondary-button btn-limpiar-monitoreo" id="btnLimpiarMonitoreo" title="Borra tráfico del día, métricas en memoria y última prueba k6">Limpiar para nueva prueba</button>
+                    <button type="button" class="primary-button" id="btnAbrirPanelPruebas">Pruebas k6</button>
+                </div>
                 </div>
                 <p id="mapaApisEstado" class="nota-procesos" role="status">Cargando métricas reales...</p>
-                <div id="resumenProcesos" class="resumen-procesos" aria-live="polite"></div>
 
                 <section id="panelMonitoreo" class="panel-proceso activa" role="tabpanel">
-                    <header class="cabecera-seccion-monitoreo">
-                        <h3 class="titulo-proceso">Rutina de monitoreo</h3>
-                    </header>
-                    <div id="planMonitoreoOperativo" class="tarjeta-regla-monitoreo">
-                        <p class="nota-procesos">Cargando el plan de monitoreo operativo...</p>
-                    </div>
+                    <div id="resumenProcesos" class="resumen-procesos" aria-live="polite"></div>
+                    <details class="tarjeta-regla-monitoreo">
+                        <summary>Rutina de monitoreo</summary>
+                        <div id="planMonitoreoOperativo">
+                            <p class="nota-procesos">Cargando la rutina de monitoreo…</p>
+                        </div>
+                    </details>
                     <details class="tarjeta-regla-monitoreo">
                         <summary>Ver umbrales de alerta</summary>
                         <div class="tabla-procesos">
@@ -1253,14 +1220,14 @@
                             </table>
                         </div>
                     </details>
-                    <header class="cabecera-seccion-monitoreo">
-                        <h3 class="titulo-proceso">Acciones</h3>
-                    </header>
-                    <div class="panel-evidencia-acciones">
-                        <button type="button" class="secondary-button" id="btnAbrirPruebaDesdeMonitoreo">Probar capacidad</button>
-                        <button type="button" class="secondary-button" id="btnRegistrarEvidenciaRestablecer">Registrar recuperación</button>
-                        <button type="button" class="secondary-button" id="btnExportarInformeGerencia">Descargar informe Word</button>
-                    </div>
+                    <details class="tarjeta-regla-monitoreo">
+                        <summary>Acciones de mantenimiento</summary>
+                        <div class="panel-evidencia-acciones">
+                            <button type="button" class="secondary-button" id="btnRegistrarEvidenciaRestablecer">Registrar recuperación</button>
+                            <button type="button" class="secondary-button" id="btnExportarInformeGerencia">Descargar informe Word</button>
+                            <button type="button" class="secondary-button btn-limpiar-monitoreo" id="btnLimpiarMonitoreo" title="Borra el tráfico del día, las métricas y la última prueba k6">Limpiar para nueva prueba</button>
+                        </div>
+                    </details>
                     <details class="tarjeta-regla-monitoreo">
                         <summary>Ver historial de evidencias</summary>
                         <div class="panel-evidencia-acciones">
@@ -1488,8 +1455,8 @@
                     <div class="caja-grafico" id="graficoCpu"></div>
                 </section>
                 <section id="panelEventos" class="panel-proceso" role="tabpanel" hidden>
-                    <p class="nota-procesos">Solo alertas WARNING/ERROR. Incluye las APIs concretas que fallaron.</p>
-                    <div class="tabla-procesos">
+                    <div class="pagination paginacion-alertas" id="paginacionAlertas"></div>
+                    <div class="tabla-procesos tabla-alertas">
                         <table>
                             <thead>
                                 <tr>
@@ -1497,12 +1464,11 @@
                                     <th>Tarea</th>
                                     <th>Nivel</th>
                                     <th>Valor</th>
-                                    <th>APIs afectadas</th>
                                     <th>Detalle</th>
                                 </tr>
                             </thead>
                             <tbody id="listaEventos">
-                                <tr><td colspan="6">Sin alertas WARNING o ERROR todavía.</td></tr>
+                                <tr><td colspan="5">Sin avisos ni errores registrados.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1514,7 +1480,7 @@
                         <div class="panel-pruebas-cabecera">
                             <div>
                                 <h3 id="tituloPanelPruebas">Panel de pruebas de capacidad</h3>
-                                <p>Elige el <strong>módulo</strong> o un <strong>atajo</strong>, cuántos usuarios virtuales y con qué rol. Abajo ves las APIs que se van a medir.</p>
+                                <p>Selecciona la propuesta y el lote para ejecutar la prueba.</p>
                             </div>
                             <div class="panel-pruebas-botones">
                                 <button type="button" class="secondary-button" id="btnMinimizarPanelPruebas">Minimizar</button>
@@ -1522,30 +1488,26 @@
                             </div>
                         </div>
 
-                        <div class="form-group form-group-propuesta-doc">
-                            <label for="pruebaPropuestaCapacidad">Propuesta de capacidad (documento Word)</label>
-                            <select id="pruebaPropuestaCapacidad" aria-describedby="pruebaGuiaDocumento pruebaFichaDocumento">
-                                <option value="">Prueba libre (sin ficha del documento)</option>
-                                <option value="propuesta-1" selected>Propuesta 1 — 1/3/5 cotizadores · 10 min · OT</option>
-                                <option value="propuesta-2">Propuesta 2 — 100/500/1000 OT · 4 roles · 10 min</option>
-                            </select>
-                        </div>
-                        <div id="pruebaGuiaDocumento" class="guia-documento-capacidad ficha-propuesta-capacidad" hidden>
-                            <!-- <h4>Qué ejecutará k6 (según el documento)</h4> -->
-                            <p class="nota-procesos" id="pruebaGuiaDocumentoTexto"></p>
-                            <ul class="lista-guia-documento" id="pruebaGuiaDocumentoLista"></ul>
-                        </div>
-                        <div class="form-group" id="grupoLoteDocumento">
-                            <label for="pruebaLoteDocumento">Lote del documento (escenario · VU · 10 min)</label>
-                            <select id="pruebaLoteDocumento" aria-describedby="pruebaNotaLoteDocumento">
-                                <option value="p1-nivel-1" selected>Nivel 1 — 1 cotizador · 10 min</option>
-                                <option value="p1-nivel-2">Nivel 2 — 3 cotizadores · 10 min</option>
-                                <option value="p1-nivel-3">Nivel 3 — 5 cotizadores · 10 min</option>
-                            </select>
-                            <p class="nota-procesos" id="pruebaNotaLoteDocumento">1 cotizador · 1 cotización/min · aprobar y generar OT.</p>
+                        <div class="configuracion-prueba">
+                            <div class="form-group form-group-propuesta-doc">
+                                <label for="pruebaPropuestaCapacidad">Propuesta de capacidad</label>
+                                <select id="pruebaPropuestaCapacidad">
+                                    <option value="">Prueba libre (sin ficha del documento)</option>
+                                    <option value="propuesta-1" selected>Propuesta 1 — 1/3/5 cotizadores · 10 min · OT</option>
+                                    <option value="propuesta-2">Propuesta 2 — 100/500/1000 OT · 4 roles · 10 min</option>
+                                </select>
+                            </div>
+                            <div class="form-group" id="grupoLoteDocumento">
+                                <label for="pruebaLoteDocumento">Lote de prueba</label>
+                                <select id="pruebaLoteDocumento" aria-describedby="pruebaNotaLoteDocumento">
+                                    <option value="p1-nivel-1" selected>Nivel 1 — 1 cotizador · 10 min</option>
+                                    <option value="p1-nivel-2">Nivel 2 — 3 cotizadores · 10 min</option>
+                                    <option value="p1-nivel-3">Nivel 3 — 5 cotizadores · 10 min</option>
+                                </select>
+                                <p class="nota-procesos" id="pruebaNotaLoteDocumento">1 cotizador · 1 cotización/min · aprobar y generar OT.</p>
+                            </div>
                         </div>
                         <div id="bloquePruebaDocumento" class="bloque-prueba-documento ficha-propuesta-capacidad">
-                            <h4>Parámetros fijados por el documento</h4>
                             <p class="nota-procesos"><strong>Usuarios:</strong> <span id="pruebaDocResumenVus">1 cotizador</span></p>
                             <p class="nota-procesos"><strong>Duración:</strong> <span id="pruebaDocResumenDuracion">10 minutos</span></p>
                             <p class="nota-procesos"><strong>Rol k6:</strong> <span id="pruebaDocResumenRol">Cotizador</span></p>
@@ -1621,6 +1583,20 @@
                         </div>
                         </div>
 
+                        <p id="pruebaEstadoK6" class="nota-procesos"></p>
+
+                        <div class="panel-pruebas-acciones">
+                            <button type="button" class="primary-button" id="btnCorrerPrueba">Ejecutar prueba</button>
+                            <button type="button" class="secondary-button" id="btnCancelarPrueba" hidden>Cancelar</button>
+                            <button type="button" class="secondary-button" id="btnExportarInformePrueba" hidden>Descargar informe Word</button>
+                        </div>
+
+                        <details class="detalles-prueba">
+                            <summary>Detalles del escenario y APIs</summary>
+                        <div id="pruebaGuiaDocumento" class="guia-documento-capacidad ficha-propuesta-capacidad" hidden>
+                            <p class="nota-procesos" id="pruebaGuiaDocumentoTexto"></p>
+                            <ul class="lista-guia-documento" id="pruebaGuiaDocumentoLista"></ul>
+                        </div>
                         <div id="pruebaEscenarioResumen" class="resumen-escenario-prueba" aria-live="polite">
                             <p class="resumen-escenario-titulo" id="pruebaEscenarioTitulo">Selecciona un módulo y un flujo.</p>
                             <p class="nota-procesos" id="pruebaEscenarioDescripcion"></p>
@@ -1642,13 +1618,7 @@
                                 <p class="nota-procesos advertencia-procesos" id="pruebaDetalleRolAdvertencia" hidden></p>
                             </section>
                         </div>
-                        <p id="pruebaEstadoK6" class="nota-procesos"></p>
-
-                        <div class="panel-pruebas-acciones">
-                            <button type="button" class="primary-button" id="btnCorrerPrueba">Correr el test</button>
-                            <button type="button" class="secondary-button" id="btnCancelarPrueba" hidden>Cancelar</button>
-                            <button type="button" class="secondary-button" id="btnExportarInformePrueba" hidden>Descargar informe Word</button>
-                        </div>
+                        </details>
 
                         <div class="caja-grafico" id="pruebaResumen">
                             <p class="nota-procesos">Todavía no hay una prueba en curso.</p>
@@ -2275,30 +2245,15 @@
                     <div id="view-cotizar-mano-obra"
                         class="view-hidden">
 
-                        <section class="panel">
-
-                            <div class="panel-header">
-
-                                <div>
-
-                                    <h3>Cotizar mano de obra</h3>
-
-                                    <p>
-                                        Cotizaciones pendientes de evaluación de diseño
-                                    </p>
-
-                                </div>
-
-                            </div>
-
+                        <section class="panel bandeja-cotizaciones">
 
                             <div class="table-container">
 
-                                <table>
+                                <table role="table">
 
-                                    <thead>
+                                    <thead role="rowgroup">
 
-                                        <tr>
+                                        <tr role="row">
 
                                             <th>Código</th>
                                             <th>Producto</th>
@@ -2313,9 +2268,9 @@
 
                                     </thead>
 
-                                    <tbody id="tablaCotizacionesDiseno">
+                                    <tbody role="rowgroup" id="tablaCotizacionesDiseno">
 
-                                        <tr>
+                                        <tr role="row">
 
                                             <td colspan="8">
                                                 Cargando cotizaciones...

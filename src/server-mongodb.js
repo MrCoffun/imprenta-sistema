@@ -1143,6 +1143,35 @@ function ordenarPorFechaReciente(fecha, identificador) {
     ];
 }
 
+const escaparRegex = valor => valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function listarBandejaCotizaciones(etapas, consulta) {
+    // Los consumidores que no solicitan paginación conservan la respuesta en arreglo.
+    if (consulta.pagina === undefined) return Cotizacion.aggregate(etapas);
+
+    const porPagina = 10;
+    const numero = Number(consulta.pagina);
+    const paginaSolicitada = Number.isSafeInteger(numero) && numero > 0 && numero <= Number.MAX_SAFE_INTEGER / porPagina
+        ? numero : 1;
+    const codigo = typeof consulta.codigo === 'string' ? consulta.codigo.trim().slice(0, 64) : '';
+    const pipeline = codigo
+        ? [{ $match: { codigo_cotizacion: { $regex: escaparRegex(codigo), $options: 'i' } } }, ...etapas]
+        : etapas;
+    const offset = (paginaSolicitada - 1) * porPagina;
+    const [resultado] = await Cotizacion.aggregate([
+        ...pipeline,
+        { $facet: { registros: [{ $skip: offset }, { $limit: porPagina }], totales: [{ $count: 'cantidad' }] } }
+    ]);
+
+    const totalRegistros = resultado?.totales[0]?.cantidad ?? 0;
+    const totalPaginas = Math.max(1, Math.ceil(totalRegistros / porPagina));
+    const pagina = Math.min(paginaSolicitada, totalPaginas);
+    const cotizaciones = totalRegistros && pagina !== paginaSolicitada
+        ? await Cotizacion.aggregate([...pipeline, { $skip: (pagina - 1) * porPagina }, { $limit: porPagina }])
+        : resultado?.registros ?? [];
+    return { cotizaciones, pagina, porPagina, totalRegistros, totalPaginas };
+}
+
 /*
 ========================================
 GET - LISTAR COTIZACIONES
@@ -1692,33 +1721,22 @@ app.get('/api/cotizaciones/diseno-pendientes',
     permitirRoles('diseñador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 { $match: { estado: 'Pendiente', 'costos.estado_evaluacion': 'Pendiente' } },
-                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion')
-            ]);
+                ...ordenarPorFechaReciente('$fecha_creacion', 'id_cotizacion'),
+                {
+                    $project: {
+                        _id: 0, id_cotizacion: 1, codigo_cotizacion: 1, tipo_producto: 1,
+                        tamaño: 1, material: 1, impresion: 1, color: 1, acabado: 1, sangrado: 1,
+                        cantidad: 1, fecha_requerida: 1, hora_requerida: 1, estado: 1,
+                        id_costo: '$costos.id_costo', costo_produccion: '$costos.costo_produccion',
+                        mano_obra_diseño: '$costos.mano_obra_diseño', total: '$costos.total',
+                        estado_evaluacion: '$costos.estado_evaluacion'
+                    }
+                }
+            ], req.query);
 
-            const resultado = cotizaciones.map(c => ({
-                id_cotizacion: c.id_cotizacion,
-                codigo_cotizacion: c.codigo_cotizacion,
-                tipo_producto: c.tipo_producto,
-                tamaño: c.tamaño,
-                material: c.material,
-                impresion: c.impresion,
-                color: c.color,
-                acabado: c.acabado,
-                sangrado: c.sangrado,
-                cantidad: c.cantidad,
-                fecha_requerida: c.fecha_requerida,
-                hora_requerida: c.hora_requerida,
-                estado: c.estado,
-                id_costo: c.costos?.id_costo,
-                costo_produccion: c.costos?.costo_produccion,
-                mano_obra_diseño: c.costos?.mano_obra_diseño,
-                total: c.costos?.total,
-                estado_evaluacion: c.costos?.estado_evaluacion
-            }));
-
-            res.json(resultado);
+            res.json(cotizaciones);
 
         } catch (error) {
             console.error(
@@ -1742,7 +1760,7 @@ app.get('/api/cotizaciones/pendientes-disenador',
     permitirRoles('administrador', 'cotizador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Pendiente',
@@ -1776,7 +1794,7 @@ app.get('/api/cotizaciones/pendientes-disenador',
                         estado_evaluacion: '$costos.estado_evaluacion'
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -1803,7 +1821,7 @@ app.get('/api/cotizaciones/pendientes-aprobacion',
     permitirRoles('administrador', 'cotizador'),
     async (req, res) => {
         try {
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Pendiente',
@@ -1838,7 +1856,7 @@ app.get('/api/cotizaciones/pendientes-aprobacion',
                         estado_evaluacion: '$costos.estado_evaluacion'
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2542,7 +2560,7 @@ app.get('/api/cotizaciones/historial/aprobadas',
 
         try {
 
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Aprobada'
@@ -2580,7 +2598,7 @@ app.get('/api/cotizaciones/historial/aprobadas',
                         }
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2606,7 +2624,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
 
         try {
 
-            const cotizaciones = await Cotizacion.aggregate([
+            const cotizaciones = await listarBandejaCotizaciones([
                 {
                     $match: {
                         estado: 'Rechazada'
@@ -2644,7 +2662,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
                         }
                     }
                 }
-            ]);
+            ], req.query);
 
             res.json(cotizaciones);
 
@@ -2809,9 +2827,6 @@ app.get('/api/ordenes-trabajo',
         // Reproducir el LIKE de SQLite
         // usando una expresión regular sin distinguir mayúsculas.
         // Los códigos tienen formato OT-0001 y COT-0001.
-
-        const escaparRegex = (valor) =>
-            valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
         if (codigoOT) {
             const codigoBuscado =
