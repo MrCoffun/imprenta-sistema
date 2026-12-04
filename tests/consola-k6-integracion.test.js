@@ -14,10 +14,11 @@ function contador(resumen, nombre) {
     return Number((metrica.values || metrica).count || 0);
 }
 
-async function ejecutarContraServidorSimulado(t, estadoAprobacion) {
+async function ejecutarContraServidorSimulado(t, estadoAprobacion, estadoPropuesta = 200) {
     const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'k6-consola-test-'));
     const resumenPath = path.join(carpeta, 'resumen.json');
     const solicitudes = [];
+    let propuestaEnviada = false;
     const servidor = http.createServer((req, res) => {
         req.resume();
         const ruta = new URL(req.url, 'http://localhost').pathname;
@@ -31,8 +32,12 @@ async function ejecutarContraServidorSimulado(t, estadoAprobacion) {
         else if (req.method === 'POST' && ruta === '/api/cotizaciones') {
             status = 201;
             cuerpo = { cotizacion: { id_cotizacion: 1, codigo_cotizacion: 'COT-PRUEBA' } };
+        } else if (req.method === 'PUT' && ruta === '/api/cotizaciones/1/propuesta-diseno') {
+            status = req.headers.cookie === 'connect.sid=diseno-prueba' ? estadoPropuesta : 403;
+            propuestaEnviada = status === 200;
+            cuerpo = propuestaEnviada ? { mensaje: 'Enviada' } : { error: 'Propuesta no enviada' };
         } else if (req.method === 'PATCH' && ruta === '/api/cotizaciones/1/aprobar') {
-            status = estadoAprobacion;
+            status = propuestaEnviada && req.headers.cookie === 'connect.sid=cotizador-prueba' ? estadoAprobacion : 409;
             cuerpo = status === 200 ? { codigo_ot: 'OT-PRUEBA', id_ot: 1 }
                 : { error: 'Acceso de prueba rechazado' };
         } else if (ruta === '/api/ordenes-trabajo') cuerpo = { ordenes: [] };
@@ -60,7 +65,8 @@ async function ejecutarContraServidorSimulado(t, estadoAprobacion) {
     ], {
         windowsHide: true,
         env: {
-            ...process.env, BASE_URL: baseUrl, COOKIE: 'sin-secreto',
+            ...process.env, BASE_URL: baseUrl, COOKIE: 'connect.sid=cotizador-prueba',
+            COOKIE_DISENADOR: 'connect.sid=diseno-prueba',
             ESCENARIO: 'propuesta-1-registro-cotizacion-ot', PROPUESTA_CAPACIDAD: 'propuesta-1',
             RITMO_PROPUESTA_1: '1', ROL_PRUEBA: 'cotizador', USUARIO_PRUEBA: 'cuenta-simulada',
             K6_PANEL_DURACION_SEGUNDOS: '2', K6_PANEL_VUS: '1'
@@ -91,8 +97,10 @@ test('k6 real explica cotización, aprobación, pausa y resumen sin inundar la c
     assert.match(salida, /RESULTADO DE ESTA CONSOLA/);
     assert.match(salida, /Cotizaciones creadas: 1\s*\|\s*OT confirmadas: 1/);
     assert.doesNotMatch(salida, /running\s*\(/i);
-    assert.ok(solicitudes.includes('POST /api/cotizaciones'));
-    assert.ok(solicitudes.includes('PATCH /api/cotizaciones/1/aprobar'));
+    const guardar = solicitudes.indexOf('POST /api/cotizaciones');
+    const propuesta = solicitudes.indexOf('PUT /api/cotizaciones/1/propuesta-diseno');
+    const aprobar = solicitudes.indexOf('PATCH /api/cotizaciones/1/aprobar');
+    assert.ok(guardar >= 0 && guardar < propuesta && propuesta < aprobar);
     assert.equal(contador(resumen, 'cotizaciones_creadas'), 1);
     assert.equal(contador(resumen, 'ordenes_generadas'), 1);
     assert.equal(contador(resumen, 'solicitudes_fallidas'), 0);
@@ -109,4 +117,11 @@ test('k6 real muestra un 403 como ERROR y lo cuenta aunque expectedStatuses lo a
     assert.equal(contador(resumen, 'ordenes_generadas'), 0);
     assert.ok(contador(resumen, 'solicitudes_fallidas') >= 1);
     assert.match(salida, /Fallidas: 1/);
+});
+
+test('k6 no solicita la aprobación si Diseño no pudo enviar la propuesta', opciones, async t => {
+    const { solicitudes, resumen } = await ejecutarContraServidorSimulado(t, 200, 400);
+    assert.ok(solicitudes.includes('PUT /api/cotizaciones/1/propuesta-diseno'));
+    assert.ok(!solicitudes.includes('PATCH /api/cotizaciones/1/aprobar'));
+    assert.equal(contador(resumen, 'ordenes_generadas'), 0);
 });

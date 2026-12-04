@@ -7,6 +7,7 @@ import { crearEstadoSalida, registrarRespuesta, formatearOperacion, formatearRes
 
 const baseUrl = __ENV.BASE_URL || 'http://127.0.0.1:3003';
 const cookie = __ENV.COOKIE || '';
+const cookieDisenador = __ENV.COOKIE_DISENADOR || '';
 const escenario = __ENV.ESCENARIO || 'estres-total';
 const rolPrueba = __ENV.ROL_PRUEBA || '';
 const usuarioPrueba = __ENV.USUARIO_PRUEBA || '';
@@ -101,7 +102,7 @@ export function setup() {
   console.log(`Rol: ${rolPrueba || 'no especificado'} | Cuenta: ${usuarioPrueba || 'sesión configurada'} | Usuarios virtuales en esta consola: ${vusPrueba}`);
   console.log(`Servidor: ${baseUrl} | Duración: ${formatearTiempo(duracionPrueba || null)} | Horario de consola: Lima`);
   console.log(ritmoPropuesta1 || propuestaCapacidad === 'propuesta-1'
-    ? 'Ritmo: 1 pedido por minuto y usuario. Crear cotización -> aprobar -> generar OT. Las pausas son esperadas.'
+    ? 'Ritmo: 1 pedido por minuto y usuario. Crear cotización, enviar propuesta de Diseño y aprobar para generar la OT.'
     : 'Cada usuario repite las operaciones de su rol; se informa si una operación no tiene datos para ejecutarse.');
   console.log('OK confirma respuesta HTTP correcta; OMITIDO significa que la operación no se ejecutó. Los resúmenes en vivo son por VU.');
   console.log('========================================================');
@@ -215,15 +216,15 @@ export const options = {
   thresholds: {}
 };
 
-function headersBase() {
+function headersBase(sesion = cookie) {
   return {
-    Cookie: cookie,
+    Cookie: sesion,
     Accept: 'application/json'
   };
 }
 
-function obtenerCsrf() {
-  const respuesta = http.get(`${baseUrl}/api/csrf-token`, { headers: headersBase() });
+function obtenerCsrf(sesion) {
+  const respuesta = http.get(`${baseUrl}/api/csrf-token`, { headers: headersBase(sesion) });
   try {
     return respuesta.json('csrfToken') || '';
   } catch (error) {
@@ -324,10 +325,10 @@ function correrLectura(rutas) {
   return { cliente, tarifa };
 }
 
-function parametrosEscritura() {
-  const csrf = obtenerCsrf();
+function parametrosEscritura(sesion = cookie) {
+  const csrf = obtenerCsrf(sesion);
   const headers = {
-    ...headersBase(),
+    ...headersBase(sesion),
     'Content-Type': 'application/json',
     'X-CSRF-Token': csrf
   };
@@ -431,7 +432,17 @@ function correrRutasEscritura(idCotizacionEntrada) {
     escenario === 'propuesta-1-registro-cotizacion-ot';
 
   if (requiereAprobar) {
-    if (!idCotizacion) {
+    if (idCotizacion) {
+      const propuesta = cookieDisenador && http.put(
+        `${baseUrl}/api/cotizaciones/${idCotizacion}/propuesta-diseno`,
+        JSON.stringify({ mano_obra_diseño: 150 }),
+        parametrosEscritura(cookieDisenador)
+      );
+      if (!check(propuesta, { 'propuesta de diseño enviada': (r) => r?.status === 200 })) {
+        informarOmitida('No se aprueba la cotización sin una propuesta enviada por Diseño.');
+        return;
+      }
+    } else if (escenario === 'escritura-aprobacion') {
       idCotizacion = idCotizacionDesdePendientes();
     }
     if (idCotizacion) {
@@ -440,7 +451,7 @@ function correrRutasEscritura(idCotizacionEntrada) {
         '{}',
         params
       );
-      check(aprobar, { 'aprobar sin 5xx': (r) => r.status > 0 && r.status < 500 });
+      check(aprobar, { 'aprobar y generar OT': (r) => r.status === 200 });
       if (aprobar.status >= 200 && aprobar.status < 300) {
         try {
           const datos = aprobar.json();
@@ -449,8 +460,10 @@ function correrRutasEscritura(idCotizacionEntrada) {
           // ignore
         }
       }
+      if (!idOt) return;
     } else {
       informarOmitida('No hay cotización disponible para aprobar; no se generó una OT.');
+      return;
     }
   }
 

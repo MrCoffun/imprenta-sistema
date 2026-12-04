@@ -42,6 +42,15 @@ const CATALOGO_MODULOS = [
     { id: 'sistema', titulo: 'Flujo de trabajo (cotiz., OT, diseño)', icono: '⚡', orden: 4 }
 ];
 
+const PASO_PROPUESTA_DISENO = {
+    metodo: 'PUT',
+    ruta: '/api/cotizaciones/0/propuesta-diseno',
+    usaCsrf: true,
+    usarContexto: 'propuesta-diseno',
+    sesionDiseno: true,
+    body: { mano_obra_diseño: 150 }
+};
+
 const ESCENARIOS = {
     'flujo-cotizador': {
         id: 'flujo-cotizador',
@@ -81,7 +90,7 @@ const ESCENARIOS = {
         menuEtiqueta: 'Propuesta doc. — cotización + OT',
         nombre: 'Propuesta 1 — registrar cotización y generar OT',
         descripcion:
-            'POST cotización, aprobar (genera OT) y consultar órdenes. Alineado al documento de capacidad (1/3/5 VU, 10 min).',
+            'Registrar cotización, enviar propuesta desde Diseño, aprobar para generar una OT y consultar órdenes.',
         tipo: 'escritura',
         creaDatos: true,
         propuestaCapacidadId: 'propuesta-1',
@@ -97,13 +106,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             { metodo: 'GET', ruta: '/api/ordenes-trabajo?pagina=1' }
         ]
@@ -308,13 +317,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             {
                 metodo: 'PATCH',
@@ -372,13 +381,13 @@ const ESCENARIOS = {
                 usarContexto: 'cotizacion',
                 exitoSi: 'sin-5xx'
             },
+            PASO_PROPUESTA_DISENO,
             {
                 metodo: 'PATCH',
                 ruta: '/api/cotizaciones/0/aprobar',
                 usaCsrf: true,
                 usarContexto: 'aprobar',
-                body: {},
-                exitoSi: 'sin-5xx'
+                body: {}
             },
             {
                 metodo: 'PATCH',
@@ -1004,7 +1013,13 @@ function actualizarContextoTrasPaso(paso, resultado, contexto) {
     if (!datos) return;
     if (paso.usarContexto === 'cotizacion' && resultado.estado === 201) {
         const id = datos.cotizacion?.id_cotizacion ?? datos.id_cotizacion;
-        if (id) contexto.id_cotizacion = Number(id);
+        if (id) {
+            contexto.id_cotizacion = Number(id);
+            contexto.propuestaEnviada = false;
+        }
+    }
+    if (paso.sesionDiseno && resultado.estado === 200) {
+        contexto.propuestaEnviada = true;
     }
     if (paso.usarContexto === 'aprobar' && resultado.estado >= 200 && resultado.estado < 300) {
         if (datos.id_ot) contexto.id_ot = Number(datos.id_ot);
@@ -1018,7 +1033,7 @@ function prepararPasoEfectivo(paso, contexto) {
         return { ...paso, body, leerJson: true };
     }
     if (paso.usarContexto === 'aprobar') {
-        if (!contexto.id_cotizacion) return null;
+        if (!contexto.id_cotizacion || contexto.propuestaEnviada === false) return null;
         return {
             ...paso,
             ruta: `/api/cotizaciones/${contexto.id_cotizacion}/aprobar`,
@@ -1059,6 +1074,17 @@ async function ejecutarIteracionNode(baseUrl, cookie, escenario, csrfToken, opci
 
         const pasoEfectivo = prepararPasoEfectivo(paso, contexto);
         if (!pasoEfectivo) {
+            continue;
+        }
+
+        if (paso.sesionDiseno) {
+            const cookieDisenador = opciones.cookieDisenador;
+            const token = await pedir(baseUrl, cookieDisenador, {
+                metodo: 'GET', ruta: '/api/csrf-token', extraerCsrf: true
+            });
+            const resultado = await pedir(baseUrl, cookieDisenador, pasoEfectivo, token.csrfToken);
+            actualizarContextoTrasPaso(pasoEfectivo, resultado, contexto);
+            registrar(resultado);
             continue;
         }
 
@@ -1257,12 +1283,6 @@ function leerResumenK6(rutaResumen) {
     }
 }
 
-function citarParaShell(valor) {
-    const texto = String(valor ?? '');
-    if (!/[ \t"]/.test(texto)) return texto;
-    return `"${texto.replace(/"/g, '\\"')}"`;
-}
-
 function escaparPowerShellLiteral(texto) {
     return String(texto ?? '').replace(/'/g, "''");
 }
@@ -1323,6 +1343,7 @@ function escribirScriptPowerShellK6({
         `    [System.IO.File]::WriteAllText('${escaparPowerShellLiteral(`${ruta}.exit.tmp`)}', [string]$codigoSalida)`,
         `    Move-Item -LiteralPath '${escaparPowerShellLiteral(`${ruta}.exit.tmp`)}' -Destination '${escaparPowerShellLiteral(`${ruta}.exit`)}'`,
         '    Remove-Item Env:COOKIE -ErrorAction SilentlyContinue',
+        '    Remove-Item Env:COOKIE_DISENADOR -ErrorAction SilentlyContinue',
         '}',
         'Write-Host "Prueba terminada. El panel web recibirá el resultado; puedes cerrar esta ventana." -ForegroundColor Cyan'
     ].join('\r\n');
@@ -1335,10 +1356,10 @@ function argumentosK6({ script, resumenPath, vus, duracionSegundos }) {
         'run',
         '--quiet',
         '--log-format', 'raw',
-        citarParaShell(script),
+        script,
         '--vus', String(vus),
         '--duration', `${duracionSegundos}s`,
-        '--summary-export', citarParaShell(resumenPath)
+        '--summary-export', resumenPath
     ];
 }
 
@@ -1347,6 +1368,7 @@ function crearProcesoK6({
     resumenPath,
     baseUrl,
     cookie,
+    cookieDisenador = '',
     escenarioId,
     vus,
     duracionSegundos,
@@ -1362,6 +1384,7 @@ function crearProcesoK6({
         ...process.env,
         BASE_URL: baseUrl,
         COOKIE: cookie,
+        COOKIE_DISENADOR: cookieDisenador,
         ESCENARIO: escenarioId,
         ROL_PRUEBA: rolEjecutar || '',
         USUARIO_PRUEBA: usuarioPrueba || '',
@@ -1404,21 +1427,15 @@ function crearProcesoK6({
         return proceso;
     }
 
-    return spawn(
-        'k6',
-        [
-            ...argsK6,
-            '-e', citarParaShell(`BASE_URL=${baseUrl}`),
-            '-e', citarParaShell(`COOKIE=${cookie}`),
-            '-e', citarParaShell(`ESCENARIO=${escenarioId}`)
-        ],
-        { shell: true, windowsHide: true, cwd: proyectoRaiz, env: variables }
-    );
+    return spawn('k6', argsK6, {
+        windowsHide: true, cwd: proyectoRaiz, env: variables
+    });
 }
 
 async function ejecutarConK6({
     baseUrl,
     cookie,
+    cookieDisenador = '',
     escenarioId,
     vus,
     duracionSegundos,
@@ -1441,6 +1458,7 @@ async function ejecutarConK6({
             resumenPath,
             baseUrl,
             cookie,
+            cookieDisenador,
             escenarioId,
             vus,
             duracionSegundos,
@@ -1660,6 +1678,7 @@ async function iniciarPruebaCarga({
     const esMultirrol = plan.modo === 'multirrol';
     let sesionRol = null;
     let cookie = '';
+    let cookieDisenador = '';
     if (!esMultirrol) {
         sesionRol = await iniciarSesionPrueba(baseUrl, rolSesionPlan);
         if (!sesionRol.ok) {
@@ -1670,6 +1689,17 @@ async function iniciarPruebaCarga({
             };
         }
         cookie = sesionRol.cookie;
+        if (escenario.pasos.some(paso => paso.sesionDiseno)) {
+            const disenador = await iniciarSesionPrueba(baseUrl, 'diseñador');
+            if (!disenador.ok) {
+                return {
+                    ok: false,
+                    estadoHttp: 400,
+                    error: 'No se pudo abrir la sesión de Diseño para enviar la propuesta. ' + disenador.error
+                };
+            }
+            cookieDisenador = disenador.cookie;
+        }
     }
     const detalleRol = DETALLE_PRUEBAS_POR_ROL[rolPrueba];
 
@@ -1799,6 +1829,7 @@ async function iniciarPruebaCarga({
                 const resultadoK6 = await ejecutarConK6({
                     baseUrl,
                     cookie,
+                    cookieDisenador,
                     escenarioId: escenario.id,
                     vus: vusNum,
                     duracionSegundos: duracionEfectiva,
@@ -1815,7 +1846,8 @@ async function iniciarPruebaCarga({
                     cookie,
                     escenario,
                     vus: vusNum,
-                    duracionSegundos: duracionEfectiva
+                    duracionSegundos: duracionEfectiva,
+                    opciones: { cookieDisenador }
                 });
             }
 

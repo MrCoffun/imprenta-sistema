@@ -2,12 +2,13 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import exec from 'k6/execution';
-import { BASE_URL, conSesion, iniciarSesionCon } from '../../lib/helpers.js';
+import { BASE_URL, conEscritura, conSesion, enviarPropuestaDiseno, iniciarSesionCon } from '../../lib/helpers.js';
 import { numeroEnv } from '../../lib/opciones.js';
+import { DISENADORES } from '../../lib/cuentas.js';
 
 /**
  * Flujo de escritura del cotizador:
- * login → POST /api/cotizaciones → PATCH /api/cotizaciones/:id/aprobar
+ * Cotizador registra, Diseñador envía la propuesta y Cotizador aprueba.
  *
  *   npm run k6:cotizador:flujo
  *   npm run k6:cotizador:flujo:corto
@@ -201,7 +202,7 @@ export function setup() {
                 telefono: '999000001',
                 correo: 'k6.carga@imprenta.test',
             }),
-            conSesion(admin.sid, { tags: { endpoint: 'crear-cliente', flujo: 'setup' } })
+            conEscritura(admin, { tags: { endpoint: 'crear-cliente', flujo: 'setup' } })
         );
         const cuerpo = leerJson(creado);
         if (!cuerpo || !cuerpo.cliente) {
@@ -214,9 +215,15 @@ export function setup() {
         (t) => t.tipo_producto === 'Volante' || t.tipo_producto === 'Afiche'
     );
     const catalogo = volanteAfiche.length ? volanteAfiche : tarifas;
+    const cuentaDisenador = DISENADORES[0];
+    const disenador = iniciarSesionCon(cuentaDisenador.usuario, cuentaDisenador.contraseña, {
+        tags: { flujo: 'setup', rol: 'disenador' }
+    });
+    if (!disenador.ok) throw new Error('Setup: no se pudo abrir la sesión de Diseño.');
 
     return {
         runId: RUN_ID,
+        disenador: { sid: disenador.sid, csrf: disenador.csrf },
         idCliente: cliente.id_cliente,
         tarifas: catalogo.map((t) => ({
             tipo_producto: t.tipo_producto,
@@ -248,7 +255,6 @@ export default function (data) {
         return;
     }
 
-    const sid = login.sid;
     const pedido = Object.assign(
         { id_cliente: data.idCliente },
         pedidoDistinto(data.tarifas, vu, iteracion)
@@ -257,7 +263,7 @@ export default function (data) {
     const guardar = http.post(
         `${BASE_URL}/api/cotizaciones`,
         JSON.stringify(pedido),
-        conSesion(sid, {
+        conEscritura(login, {
             tags: { endpoint: 'guardar-cotizacion', flujo: 'cotizador', escenario },
         })
     );
@@ -287,10 +293,17 @@ export default function (data) {
 
     errorTecnico.add(esErrorTecnico(guardar));
 
+    const propuesta = enviarPropuestaDiseno(idCotizacion, data.disenador, { flujo: 'cotizador', escenario });
+    if (!check(propuesta, { 'propuesta de Diseño enviada': (r) => r.status === 200 })) {
+        errorTecnico.add(true);
+        sleep(Math.max(1, (CICLO_MS - (Date.now() - inicio)) / 1000));
+        return;
+    }
+
     const aprobar = http.patch(
         `${BASE_URL}/api/cotizaciones/${idCotizacion}/aprobar`,
         null,
-        conSesion(sid, {
+        conEscritura(login, {
             tags: { endpoint: 'aprobar-ot', flujo: 'cotizador', escenario },
         })
     );
@@ -322,7 +335,7 @@ export default function (data) {
     http.post(
         `${BASE_URL}/api/logout`,
         null,
-        conSesion(sid, { tags: { endpoint: 'logout', flujo: 'auth', escenario } })
+        conEscritura(login, { tags: { endpoint: 'logout', flujo: 'auth', escenario } })
     );
 
     const restante = (CICLO_MS - (Date.now() - inicio)) / 1000;
@@ -390,7 +403,7 @@ function buildFinalReport(data) {
         `  URL        : ${BASE_URL}`,
         `  Run ID     : ${RUN_ID}`,
         `  Duracion   : ${formatDuration(durationMs)}`,
-        `  Flujo      : login → POST /api/cotizaciones → PATCH .../aprobar`,
+        '  Flujo      : registrar cotización → enviar propuesta de Diseño → aprobar y generar OT',
         `  Completadas: ${completadas}  (${(completadas / minutos).toFixed(2)} / min)`,
         `  Veredicto  : ${veredicto}`,
         `  Guardar p95: ${formatMs(p95Guardar)}`,
