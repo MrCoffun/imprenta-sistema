@@ -10,6 +10,13 @@ test.beforeEach(() => {
     reiniciarThrottleCorreo();
 });
 
+test('el módulo del reporte de APIs lentas carga con el SDK de Resend', () => {
+    const { enviarCorreoApisLentas } = require('../src/servicios/correo');
+    const { Resend } = require('resend');
+    assert.equal(typeof enviarCorreoApisLentas, 'function');
+    assert.equal(typeof Resend, 'function');
+});
+
 test('arma correo con APIs lentas y rotas', () => {
     const cuerpo = armarCuerpoCorreo({
         lentas: [
