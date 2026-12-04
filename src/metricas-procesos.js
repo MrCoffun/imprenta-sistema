@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { filtrarPorRangoFecha } = require('./fecha-historial');
+const { compararEstadoConHistorial } = require('./consistencia-historial-ot');
 const os = require('os');
 
 const VENTANA_MS = 5 * 60 * 1000;
@@ -729,38 +730,9 @@ async function verificarIntegridad(OrdenTrabajo, LogOT) {
     ]);
 
     const cantidadDuplicados = duplicadosId.length + duplicadosCodigo.length;
-    const ids = ordenes.map(orden => orden.id_ot);
-    let coincidentes = 0;
-    let verificadas = 0;
-
-    if (ids.length) {
-        const logs = await LogOT.aggregate([
-            { $match: { id_ot: { $in: ids } } },
-            { $sort: { id_logs: -1 } },
-            {
-                $group: {
-                    _id: '$id_ot',
-                    estado_nuevo: { $first: '$estado_nuevo' }
-                }
-            }
-        ]);
-
-        const ultimoPorOt = new Map(
-            logs.map(log => [log._id, log.estado_nuevo])
-        );
-
-        ordenes.forEach(orden => {
-            verificadas += 1;
-            const estadoHistorial = ultimoPorOt.get(orden.id_ot);
-            if (estadoHistorial && estadoHistorial === orden.estado) {
-                coincidentes += 1;
-            }
-        });
-    }
-
-    const coincidencia = verificadas
-        ? redondear((coincidentes / verificadas) * 100, 2)
-        : null;
+    const { total, coincidencias, sinLogs, porcentaje } = await compararEstadoConHistorial(ordenes, LogOT);
+    const detalleCoincidencia = `${coincidencias} de ${total} OT coinciden con su último estado registrado`;
+    const detalleSinHistorial = sinLogs ? `. ${sinLogs} sin historial de estado` : '';
 
     return {
         duplicados: {
@@ -775,14 +747,14 @@ async function verificarIntegridad(OrdenTrabajo, LogOT) {
         },
         coincidencia: {
             ...OPERACIONES['M-11'],
-            valor: coincidencia,
-            observaciones: verificadas,
-            coincidentes,
-            insuficiente: verificadas === 0,
-            nivel: verificadas === 0 ? 'INSUFICIENTE' : nivelCoincidencia(coincidencia),
-            detalle: verificadas === 0
+            valor: porcentaje === null ? null : redondear(porcentaje, 2),
+            observaciones: total,
+            coincidentes: coincidencias,
+            insuficiente: total === 0,
+            nivel: total === 0 ? 'INSUFICIENTE' : nivelCoincidencia(porcentaje),
+            detalle: total === 0
                 ? 'Sin OT para verificar. No se informa 100 % sin datos.'
-                : `${coincidentes} de ${verificadas} OT coinciden con su último historial`
+                : detalleCoincidencia + detalleSinHistorial
         }
     };
 }
