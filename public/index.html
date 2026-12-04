@@ -88,27 +88,11 @@
             <span>Gestión de OT</span>
         </div>
 
-        <nav class="menu">
+        <nav class="menu" aria-label="Menú principal">
 
-    <button class="menu-item active" data-view="dashboard">
-        <span>🏠</span>
-        Dashboard
-    </button>
-
-    <button class="menu-item" data-view="dashboard-cotizador" type="button">
+    <button class="menu-item" id="btnMenuDashboard" data-view="dashboard" type="button" hidden>
         <span aria-hidden="true">🏠</span>
         Dashboard
-    </button>
-
-    <!-- La administración de cuentas solo se muestra al Administrador. -->
-    <button class="menu-item" data-view="usuarios" id="btnMenuUsuarios" type="button">
-        <span>👤</span>
-        Usuarios
-    </button>
-
-    <button class="menu-item" data-view="clientes">
-        <span>👥</span>
-        Clientes
     </button>
 
     <!-- COTIZACIONES -->
@@ -118,17 +102,23 @@
     <button
         class="menu-item"
         id="btnMenuCotizaciones"
-        type="button">
+        type="button"
+        aria-controls="submenuCotizaciones"
+        aria-expanded="false">
 
         <span>📋</span>
         Cotizaciones
-        <span class="menu-arrow">▾</span>
+        <span class="menu-arrow" aria-hidden="true">▾</span>
 
     </button>
 
     <div
         id="submenuCotizaciones"
         class="submenu">
+
+        <button class="submenu-item" type="button" data-view="cotizaciones">
+            Todas las cotizaciones
+        </button>
 
         <button
             class="submenu-item"
@@ -171,11 +161,13 @@
             <button
                 class="menu-item"
                 id="btnMenuOrdenes"
-                type="button">
+                type="button"
+                aria-controls="submenuOrdenes"
+                aria-expanded="false">
 
                 <span>🏭</span>
                 Órdenes de Trabajo
-                <span class="menu-arrow">▾</span>
+                <span class="menu-arrow" aria-hidden="true">▾</span>
 
             </button>
 
@@ -191,25 +183,6 @@
                     📂 Activas
 
                 </button>
-
-                <button
-                    class="submenu-item submenu-ordenes-item"
-                    data-view="ordenes-historial-maquinista"
-                    id="btnHistorialMaquinista">
-
-                    📜 Historial (vista maquinista)
-
-                </button>
-
-                <button
-                    class="submenu-item submenu-ordenes-item"
-                    data-view="ordenes-historial-disenador"
-                    id="btnHistorialDisenador">
-
-                    📜 Historial (vista diseñador)
-
-                </button>
-
 
                 <button
                     class="submenu-item submenu-ordenes-item"
@@ -231,50 +204,40 @@
                     class="submenu-item submenu-ordenes-item"
                     data-view="ordenes-historial">
 
-                    📜 Historial
+                    📜 Historial general
 
+                </button>
+
+                <button class="submenu-item submenu-ordenes-item" data-view="ordenes-historial-disenador" id="btnHistorialDisenador">
+                    📜 Historial de diseño
+                </button>
+
+                <button class="submenu-item submenu-ordenes-item" data-view="ordenes-historial-maquinista" id="btnHistorialMaquinista">
+                    📜 Historial de impresión
                 </button>
 
             </div>
 
         </div>
 
-    <!-- nicole estubo aqui: módulo solo para el administrador -->
-    <div class="menu-group" id="menuProcesosSistema">
+    <button class="menu-item" data-view="clientes" type="button">
+        <span aria-hidden="true">👥</span>
+        Clientes
+    </button>
 
-        <button
-            class="menu-item"
-            id="btnMenuProcesos"
-            type="button"
-            aria-expanded="false"
-            aria-controls="submenuProcesos">
+    <button class="menu-item" data-view="cotizar-mano-obra" id="btnCotizarManoObra" type="button">
+        <span aria-hidden="true">🎨</span>
+        Cotizar mano de obra
+    </button>
 
-            <span>⚙️</span>
-            Gestión de Procesos del sistema
-            <span class="menu-arrow">▾</span>
+    <button class="menu-item" data-view="usuarios" id="btnMenuUsuarios" type="button">
+        <span aria-hidden="true">👤</span>
+        Usuarios
+    </button>
 
-        </button>
-
-        <div
-            id="submenuProcesos"
-            class="submenu">
-
-            <button
-                class="submenu-item submenu-procesos-item"
-                type="button"
-                data-view="procesos-sistema">
-                📌 Procesos del sistema
-            </button>
-
-        </div>
-
-    </div>
-
-    <button class="menu-item" data-view="cotizar-mano-obra" id="btnCotizarManoObra">
-
-    <span>🎨</span>
-    Cotizar mano de obra
-
+    <button class="menu-item" data-view="procesos-sistema" id="btnMenuProcesos" type="button">
+        <span aria-hidden="true">⚙️</span>
+        Monitoreo
     </button>
 
 </nav>
@@ -296,7 +259,7 @@
         <header class="topbar">
 
             <div>
-                <h2 id="pageTitle">Dashboard</h2>
+                <h2 id="pageTitle" tabindex="-1">Dashboard</h2>
 
                 <p id="pageDescription">
                     Gestión y seguimiento de órdenes de trabajo
@@ -329,142 +292,34 @@
                  DASHBOARD
             ========================== -->
 
-            <div id="view-dashboard">
-
-                <div class="cards">
-
-                    <div class="card">
-                        <div class="card-icon">📋</div>
-
-                        <div>
-                            <span>Cotizaciones</span>
-                            <strong id="totalCotizaciones">0</strong>
-                        </div>
-                    </div>
-
-
-                    <div class="card">
-                        <div class="card-icon">🏭</div>
-
-                        <div>
-                            <span>Órdenes de Trabajo</span>
-                            <strong id="totalOT">0</strong>
-                        </div>
-                    </div>
-
-
-                    <div class="card">
-                        <div class="card-icon">⚠️</div>
-
-                        <div>
-                            <span>Prioritarias</span>
-                            <strong id="totalPrioritarias">0</strong>
-                        </div>
-                    </div>
-
-
-                    <div class="card">
-                        <div class="card-icon">🔴</div>
-
-                        <div>
-                            <span>Retrasadas</span>
-                            <strong id="totalRetrasadas">0</strong>
-                        </div>
-                    </div>
-
+            <div id="view-dashboard" class="view-hidden">
+                <p id="estadoDashboardAdmin" role="status" hidden></p>
+                <div class="cards" aria-label="Indicadores y accesos de operación">
+                    <button class="card card-acceso" type="button" data-destino="cotizaciones">
+                        <span class="card-icon" aria-hidden="true">📋</span>
+                        <strong id="totalCotizaciones">—</strong>
+                        <span class="card-acceso-titulo">Todas las cotizaciones</span>
+                        <span class="card-acceso-flecha" aria-hidden="true">→</span>
+                    </button>
+                    <button class="card card-acceso" type="button" data-destino="ordenes-activas">
+                        <span class="card-icon" aria-hidden="true">🏭</span>
+                        <strong id="totalOTActivas">—</strong>
+                        <span class="card-acceso-titulo">OT activas</span>
+                        <span class="card-acceso-flecha" aria-hidden="true">→</span>
+                    </button>
+                    <button class="card card-acceso" type="button" data-destino="ordenes-activas" data-prioridad="Prioritaria">
+                        <span class="card-icon card-icon-prioritaria" aria-hidden="true">⚠</span>
+                        <strong id="totalPrioritariasActivas">—</strong>
+                        <span class="card-acceso-titulo">OT activas prioritarias</span>
+                        <span class="card-acceso-flecha" aria-hidden="true">→</span>
+                    </button>
+                    <button class="card card-acceso" type="button" data-destino="ordenes-activas" data-prioridad="Retrasada">
+                        <span class="card-icon card-icon-retrasada" aria-hidden="true">!</span>
+                        <strong id="totalRetrasadasActivas">—</strong>
+                        <span class="card-acceso-titulo">OT activas retrasadas</span>
+                        <span class="card-acceso-flecha" aria-hidden="true">→</span>
+                    </button>
                 </div>
-
-
-                <section class="welcome">
-
-                    <div>
-
-                        <span class="section-label">
-                            SISTEMA DE GESTIÓN
-                        </span>
-
-                        <h3>
-                            Gestión y seguimiento de
-                            <span>Órdenes de Trabajo</span>
-                        </h3>
-
-                        <p>
-                            Desde este sistema podrás gestionar cotizaciones,
-                            órdenes de trabajo, diseños, impresiones y el
-                            historial de cada OT.
-                        </p>
-
-                    </div>
-
-                </section>
-
-                <section id="mapaModulosAdmin" class="panel mapa-modulos-admin" hidden aria-label="Mapa de módulos del sistema">
-                    <div class="panel-header">
-                        <div>
-                            <h3>Mapa del sistema (vista administrador)</h3>
-                            <p>Acceso rápido a todos los módulos del menú lateral. Como admin ves el menú completo desplegado.</p>
-                        </div>
-                    </div>
-                    <div id="mapaModulosAdminGrid" class="mapa-modulos-admin-grid"></div>
-                </section>
-
-                <section class="panel">
-
-                    <div class="panel-header">
-
-                        <div>
-
-                            <h3>Estado del sistema</h3>
-
-                            <p>
-                                Información general de la operación
-                            </p>
-
-                        </div>
-
-                    </div>
-
-
-                    <div class="system-status">
-
-                        <div class="status-item">
-
-                            <span class="status-dot"></span>
-
-                            <div>
-                                <strong>Backend</strong>
-                                <small>Conectado</small>
-                            </div>
-
-                        </div>
-
-
-                        <div class="status-item">
-
-                            <span class="status-dot"></span>
-
-                            <div>
-                                <strong>Base de datos</strong>
-                                <small>MongoDB</small>
-                            </div>
-
-                        </div>
-
-
-                        <div class="status-item">
-
-                            <span class="status-dot"></span>
-
-                            <div>
-                                <strong>API</strong>
-                                <small>Express funcionando</small>
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </section>
 
             </div>
 

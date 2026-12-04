@@ -225,6 +225,8 @@ btnCerrarSesion?.addEventListener('click', async () => {
 
 const menuItems =
     document.querySelectorAll('.menu-item');
+const botonesNavegacion = document.querySelectorAll('.menu button[data-view]');
+const btnMenuDashboard = document.getElementById('btnMenuDashboard');
 
 const vistaDashboard =
     document.getElementById('view-dashboard');
@@ -472,9 +474,6 @@ const btnMenuOrdenes =
 const submenuOrdenes =
     document.getElementById('submenuOrdenes');
 
-const submenuItems =
-    document.querySelectorAll('.submenu-item');
-    
 const submenuOrdenesItems =
     document.querySelectorAll('.submenu-ordenes-item');
 
@@ -1001,12 +1000,9 @@ async function cargarPerfil(usuarioActual = null) {
 
         if (rolUsuario === 'administrador') {
 
-            const vistasPermitidas = VISTAS_ADMIN_COMPLETAS;
-
-            vistaInicial =
-                vistasPermitidas.includes(vistaGuardada)
-                    ? vistaGuardada
-                    : 'dashboard';
+            const vistaDisponible = Array.from(botonesNavegacion)
+                .some(boton => !boton.hidden && boton.dataset.view === vistaGuardada);
+            vistaInicial = vistaDisponible ? vistaGuardada : 'dashboard';
         }
 
         if (rolUsuario === 'cotizador') {
@@ -1064,55 +1060,6 @@ async function cargarPerfil(usuarioActual = null) {
 // CONFIGURAR MENÚ SEGÚN ROL
 // ==========================================
 
-const MAPA_MODULOS_ADMIN = [
-    { vista: 'dashboard', titulo: 'Dashboard', detalle: 'Resumen y accesos rápidos' },
-    { vista: 'usuarios', titulo: 'Usuarios', detalle: 'Cuentas y roles operativos' },
-    { vista: 'clientes', titulo: 'Clientes', detalle: 'Cartera de clientes' },
-    { vista: 'nueva-cotizacion', titulo: 'Crear cotización', detalle: 'Flujo cotizador' },
-    { vista: 'cotizaciones-diseno', titulo: 'Pendientes diseñador', detalle: 'Bandeja diseño' },
-    { vista: 'cotizaciones-aprobacion', titulo: 'Pendientes aprobación', detalle: 'Aprobar / rechazar' },
-    { vista: 'historial-aprobadas', titulo: 'Cotizaciones aprobadas', detalle: 'Historial positivo' },
-    { vista: 'historial-rechazadas', titulo: 'Cotizaciones rechazadas', detalle: 'Historial rechazos' },
-    { vista: 'cotizar-mano-obra', titulo: 'Cotizar mano de obra', detalle: 'Vista diseñador' },
-    { vista: 'ordenes-activas', titulo: 'OT activas', detalle: 'Producción en curso' },
-    { vista: 'ordenes-revision', titulo: 'OT en revisión', detalle: 'Conformidad' },
-    { vista: 'ordenes-historial', titulo: 'Historial OT', detalle: 'Admin / cotizador' },
-    { vista: 'ordenes-historial-disenador', titulo: 'Historial OT (diseñador)', detalle: 'Como lo ve diseño' },
-    { vista: 'ordenes-historial-maquinista', titulo: 'Historial OT (maquinista)', detalle: 'Como lo ve impresión' },
-    { vista: 'procesos-sistema', titulo: 'Gestión de procesos', detalle: 'Monitoreo, k6, tráfico' }
-];
-
-const VISTAS_ADMIN_COMPLETAS = MAPA_MODULOS_ADMIN.map(item => item.vista);
-
-function abrirSubmenuPorId(id) {
-    document.getElementById(id)?.classList.add('abierto');
-}
-
-function pintarMapaModulosAdmin() {
-    const seccion = document.getElementById('mapaModulosAdmin');
-    const rejilla = document.getElementById('mapaModulosAdminGrid');
-    if (!seccion || !rejilla) return;
-    if (rolUsuario !== 'administrador') {
-        seccion.hidden = true;
-        rejilla.replaceChildren();
-        return;
-    }
-    seccion.hidden = false;
-    rejilla.replaceChildren();
-    MAPA_MODULOS_ADMIN.forEach(modulo => {
-        const boton = document.createElement('button');
-        boton.type = 'button';
-        boton.className = 'mapa-modulo-admin';
-        const titulo = document.createElement('strong');
-        titulo.textContent = modulo.titulo;
-        const detalle = document.createElement('span');
-        detalle.textContent = modulo.detalle;
-        boton.append(titulo, detalle);
-        boton.addEventListener('click', () => mostrarVista(modulo.vista));
-        rejilla.append(boton);
-    });
-}
-
 function configurarMenuPorRol() {
 
     // Botones del menú principal visibles por rol
@@ -1127,92 +1074,34 @@ function configurarMenuPorRol() {
             'btnMenuOrdenes',
             'btnMenuProcesos'
         ],
-        cotizador:     ['clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
+        cotizador:     ['dashboard-cotizador', 'clientes', 'btnMenuCotizaciones', 'btnMenuOrdenes'],
         'diseñador':   ['cotizar-mano-obra', 'btnMenuOrdenes'],
         maquinista:    ['btnMenuOrdenes']
     };
 
-    // Opciones de submenú visibles por rol (null = todas)
     const submenusPorRol = {
-    administrador: [
-        'ordenes-activas',
-        'ordenes-revision',
-        'ordenes-historial',
-        'ordenes-historial-disenador',
-        'ordenes-historial-maquinista'
-    ],
-
-    cotizador: [
-        'ordenes-activas',
-        'ordenes-revision',
-        'ordenes-historial'
-    ],
-
-    'diseñador': [
-        'ordenes-activas',
-        'ordenes-historial-disenador'
-    ],
-
-    maquinista: [
-        'ordenes-activas',
-        'ordenes-historial-maquinista'
-    ]
-};
+        cotizador: ['ordenes-activas', 'ordenes-revision', 'ordenes-historial'],
+        'diseñador': ['ordenes-activas', 'ordenes-historial-disenador'],
+        maquinista: ['ordenes-activas', 'ordenes-historial-maquinista']
+    };
 
     const esAdmin = rolUsuario === 'administrador';
-    const botonesPermitidos =
-        botonesPorRol[rolUsuario] || [];
-
-    const submenusPermitidos =
-        submenusPorRol[rolUsuario];
+    const botonesPermitidos = botonesPorRol[rolUsuario] || [];
+    const submenusPermitidos = submenusPorRol[rolUsuario] || [];
+    btnMenuDashboard.dataset.view = rolUsuario === 'cotizador' ? 'dashboard-cotizador' : 'dashboard';
+    submenuCotizaciones.querySelector('[data-view="cotizaciones"]').hidden = !esAdmin;
 
     menuItems.forEach(item => {
-        const visible = esAdmin
-            ? true
-            : botonesPermitidos.includes(item.dataset.view) ||
-              botonesPermitidos.includes(item.id);
-        item.style.display = visible ? '' : 'none';
-    });
-
-    const submenuCotizaciones = document.querySelectorAll('#submenuCotizaciones .submenu-item');
-    submenuCotizaciones.forEach(subitem => {
-        const visible = esAdmin || rolUsuario === 'cotizador';
-        subitem.style.display = visible ? '' : 'none';
-    });
-
-    const submenuProcesosItems = document.querySelectorAll('#submenuProcesos .submenu-item');
-    submenuProcesosItems.forEach(subitem => {
-        subitem.style.display = esAdmin ? '' : 'none';
+        item.hidden = !botonesPermitidos.includes(item.dataset.view) &&
+            !botonesPermitidos.includes(item.id);
     });
 
     submenuOrdenesItems.forEach(subitem => {
-        const visible = esAdmin
-            ? true
-            : !submenusPermitidos ||
-              submenusPermitidos.includes(subitem.dataset.view);
-        subitem.style.display = visible ? '' : 'none';
+        subitem.hidden = !esAdmin && !submenusPermitidos.includes(subitem.dataset.view);
     });
 
-    if (esAdmin) {
-        abrirSubmenuPorId('submenuCotizaciones');
-        abrirSubmenuPorId('submenuOrdenes');
-        abrirSubmenuPorId('submenuProcesos');
-        const btnCot = document.getElementById('btnMenuCotizaciones');
-        const btnOrd = document.getElementById('btnMenuOrdenes');
-        const btnProc = document.getElementById('btnMenuProcesos');
-        if (btnCot) btnCot.setAttribute('aria-expanded', 'true');
-        if (btnOrd) btnOrd.setAttribute('aria-expanded', 'true');
-        if (btnProc) btnProc.setAttribute('aria-expanded', 'true');
-    } else if (rolUsuario === 'diseñador' || rolUsuario === 'maquinista') {
-        submenuOrdenes?.classList.add('abierto');
-    }
-
-  const menuProcesosSistema = document.getElementById('menuProcesosSistema');
-    if (menuProcesosSistema) {
-        menuProcesosSistema.style.display = esAdmin ? '' : 'none';
-    }
-
-    pintarMapaModulosAdmin();
+    establecerSubmenu(btnMenuCotizaciones, submenuCotizaciones, false);
+    establecerSubmenu(btnMenuOrdenes, submenuOrdenes, false);
 
     console.log(
         '🔐 Menú configurado para:',
@@ -1267,152 +1156,54 @@ function configurarFiltroEstadoOTPorRol() {
 // NAVEGACIÓN
 // ==========================================
 
-menuItems.forEach(item => {
+function establecerSubmenu(boton, submenu, abierto) {
+    submenu.classList.toggle('abierto', abierto);
+    boton.setAttribute('aria-expanded', String(abierto));
+}
 
-    // Cotizaciones y Órdenes de Trabajo
-    // solo abren/cierran sus respectivos submenús.
-    if (
-        item.id === 'btnMenuCotizaciones' ||
-        item.id === 'btnMenuOrdenes' ||
-        item.id === 'btnMenuProcesos' // nicole estubo aqui
-    ) {
-        return;
-    }
+for (const [boton, submenu] of [
+    [btnMenuCotizaciones, submenuCotizaciones],
+    [btnMenuOrdenes, submenuOrdenes]
+]) {
+    boton.addEventListener('click', () => {
+        establecerSubmenu(boton, submenu, !submenu.classList.contains('abierto'));
+    });
+}
 
-    item.addEventListener('click', () => {
+botonesNavegacion.forEach(boton => {
+    boton.addEventListener('click', () => mostrarVista(boton.dataset.view));
+});
 
-        const vista = item.dataset.view;
+document.querySelectorAll('#view-dashboard button[data-destino]').forEach(boton => {
+    boton.addEventListener('click', () => {
+        if (boton.dataset.destino === 'ordenes-activas') {
+            filtroEstadoOT.value = '';
+            filtroPrioridadOT.value = boton.dataset.prioridad || '';
+        }
+        mostrarVista(boton.dataset.destino);
+        pageTitle.focus();
+    });
+});
 
-        menuItems.forEach(menu => {
-            menu.classList.remove('active');
-        });
-
-        submenuItems.forEach(subitem => {
-            subitem.classList.remove('active');
-        });
-
-        submenuOrdenesItems.forEach(subitem => {
-            subitem.classList.remove('active');
-        });
-
-        item.classList.add('active');
-
-        mostrarVista(vista);
-
+function marcarVistaEnMenu(vista) {
+    const destino = vista === 'ordenes' ? 'ordenes-activas' : vista;
+    botonesNavegacion.forEach(boton => {
+        const actual = !boton.hidden && boton.dataset.view === destino;
+        boton.classList.toggle('active', actual);
+        if (actual) {
+            boton.setAttribute('aria-current', 'page');
+        } else {
+            boton.removeAttribute('aria-current');
+        }
     });
 
-});
-
-
-/* ==========================================
-   SUBMENÚ COTIZACIONES
-========================================== */
-
-btnMenuCotizaciones?.addEventListener(
-    'click',
-    () => {
-
-        submenuCotizaciones.classList.toggle(
-            'abierto'
-        );
-
+    if (submenuCotizaciones.querySelector('[aria-current="page"]')) {
+        establecerSubmenu(btnMenuCotizaciones, submenuCotizaciones, true);
     }
-);
-
-
-/* ==========================================
-   SUBMENÚ ÓRDENES DE TRABAJO
-========================================== */
-
-btnMenuOrdenes?.addEventListener(
-    'click',
-    () => {
-
-        submenuOrdenes.classList.toggle(
-            'abierto'
-        );
-
+    if (submenuOrdenes.querySelector('[aria-current="page"]')) {
+        establecerSubmenu(btnMenuOrdenes, submenuOrdenes, true);
     }
-);
-
-// nicole estubo aqui
-const btnMenuProcesos =
-    document.getElementById('btnMenuProcesos');
-
-const submenuProcesos =
-    document.getElementById('submenuProcesos');
-
-btnMenuProcesos?.addEventListener(
-    'click',
-    () => {
-
-        const abierto = submenuProcesos.classList.toggle(
-            'abierto'
-        );
-
-        btnMenuProcesos.setAttribute(
-            'aria-expanded',
-            abierto ? 'true' : 'false'
-        );
-
-    }
-);
-
-
-/* ==========================================
-   OPCIONES DE COTIZACIONES
-========================================== */
-
-submenuItems.forEach(item => {
-
-    item.addEventListener(
-        'click',
-        () => {
-
-            submenuItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            submenuOrdenesItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            item.classList.add('active');
-
-            mostrarVista(item.dataset.view);
-
-        }
-    );
-
-});
-
-
-/* ==========================================
-   OPCIONES DE ÓRDENES DE TRABAJO
-========================================== */
-
-submenuOrdenesItems.forEach(item => {
-
-    item.addEventListener(
-        'click',
-        () => {
-
-            submenuItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            submenuOrdenesItems.forEach(subitem => {
-                subitem.classList.remove('active');
-            });
-
-            item.classList.add('active');
-
-            mostrarVista(item.dataset.view);
-
-        }
-    );
-
-});
+}
 
 const filtroEstadoOT =
     document.getElementById('filtroEstadoOT');
@@ -4407,6 +4198,7 @@ document.querySelector('.pestanas-procesos')?.addEventListener('keydown', evento
 });
 
 function mostrarVista(vista) {
+    if (vista === 'dashboard' && rolUsuario !== 'administrador') return;
     if (vista === 'dashboard-cotizador' && rolUsuario !== 'cotizador') return;
 
     sessionStorage.setItem(
@@ -4414,15 +4206,7 @@ function mostrarVista(vista) {
         vista
     );
 
-    menuItems.forEach(item => {
-
-    item.classList.remove('active');
-
-    if (item.dataset.view === vista) {
-        item.classList.add('active');
-    }
-
-});
+    marcarVistaEnMenu(vista);
 
     vistaDashboard?.classList.add('view-hidden');
     vistaDashboardCotizador.classList.add('view-hidden');
@@ -4456,7 +4240,7 @@ function mostrarVista(vista) {
             'Dashboard';
 
         pageDescription.textContent =
-            'Gestión y seguimiento de órdenes de trabajo';
+            'Resumen de la operación';
 
         cargarDashboard();
 
@@ -5220,51 +5004,27 @@ async function cargarResumenOTCotizador() {
 }
 
 async function cargarDashboard() {
-
+    const estado = document.getElementById('estadoDashboardAdmin');
+    estado.textContent = 'Cargando indicadores…';
+    estado.hidden = false;
     try {
+        const respuesta = await fetchSeguro('/api/dashboard');
+        if (!respuesta.ok) throw new Error('No se pudieron cargar los indicadores.');
+        const { totalCotizaciones, bandejaActiva } = await respuesta.json();
+        const formato = new Intl.NumberFormat('es-PE');
 
-        const respuesta =
-            await fetchSeguro('/api/dashboard');
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-
-            throw new Error(
-                datos.error ||
-                'No se pudieron cargar las estadísticas'
-            );
-
-        }
-
-        document.getElementById('totalCotizaciones')
-            .textContent =
-            datos.totalCotizaciones;
-
-        document.getElementById('totalOT')
-            .textContent =
-            datos.totalOT;
-
-        document.getElementById('totalPrioritarias')
-            .textContent =
-            datos.totalPrioritarias;
-
-        document.getElementById('totalRetrasadas')
-            .textContent =
-            datos.totalRetrasadas;
-
-        pintarMapaModulosAdmin();
-
+        document.getElementById('totalCotizaciones').textContent = formato.format(totalCotizaciones);
+        document.getElementById('totalOTActivas').textContent = formato.format(bandejaActiva.total);
+        document.getElementById('totalPrioritariasActivas').textContent = formato.format(bandejaActiva.prioritarias);
+        document.getElementById('totalRetrasadasActivas').textContent = formato.format(bandejaActiva.retrasadas);
+        estado.hidden = true;
     } catch (error) {
-
-        console.error(
-            '❌ Error cargando dashboard:',
-            error
-        );
-        pintarMapaModulosAdmin();
+        vistaDashboard.querySelectorAll('.card-acceso strong').forEach(indicador => {
+            indicador.textContent = '—';
+        });
+        estado.textContent = 'No se pudieron cargar los indicadores. Puedes abrir las listas desde las tarjetas.';
+        console.error('Error cargando el dashboard:', error);
     }
-
 }
 
 
@@ -7905,16 +7665,6 @@ const datosCotizacion = {
             if (tienePermisoOperativo('cotizador')) {
 
                 mostrarVista('cotizaciones-diseno');
-
-                // Dejar abierto el submenú y resaltar la opción
-                submenuCotizaciones?.classList.add('abierto');
-
-                submenuItems.forEach(subitem => {
-                    subitem.classList.toggle(
-                        'active',
-                        subitem.dataset.view === 'cotizaciones-diseno'
-                    );
-                });
 
             } else {
 

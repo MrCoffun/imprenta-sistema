@@ -895,6 +895,8 @@ console.log('🔥 API DE COTIZACIONES CARGADA');
 // GET - ESTADÍSTICAS DEL DASHBOARD
 // ========================================
 
+const estadosFueraBandejaActiva = [...estadosHistorialOT, 'En Revisión'];
+
 app.get('/api/dashboard',
     permitirRoles('administrador'),
     async (req, res) => {
@@ -903,7 +905,8 @@ app.get('/api/dashboard',
                 totalCotizaciones,
                 totalOT,
                 totalPrioritarias,
-                totalRetrasadas
+                totalRetrasadas,
+                prioridadesActivas
             ] = await Promise.all([
                 Cotizacion.countDocuments(),
                 OrdenTrabajo.countDocuments(),
@@ -912,14 +915,24 @@ app.get('/api/dashboard',
                 }),
                 OrdenTrabajo.countDocuments({
                     prioridad: 'Retrasada'
-                })
+                }),
+                OrdenTrabajo.aggregate([
+                    { $match: { estado: { $nin: estadosFueraBandejaActiva } } },
+                    { $group: { _id: '$prioridad', cantidad: { $sum: 1 } } }
+                ])
             ]);
 
+            const activasPorPrioridad = new Map(prioridadesActivas.map(({ _id, cantidad }) => [_id, cantidad]));
             res.json({
                 totalCotizaciones,
                 totalOT,
                 totalPrioritarias,
-                totalRetrasadas
+                totalRetrasadas,
+                bandejaActiva: {
+                    total: prioridadesActivas.reduce((total, { cantidad }) => total + cantidad, 0),
+                    prioritarias: activasPorPrioridad.get('Prioritaria') ?? 0,
+                    retrasadas: activasPorPrioridad.get('Retrasada') ?? 0
+                }
             });
 
         } catch (error) {
@@ -2786,7 +2799,7 @@ app.get('/api/ordenes-trabajo',
 
             condicionesOT.estado = enHistorial
                 ? { $in: estadosHistorialOT }
-                : estado || { $nin: [...estadosHistorialOT, 'En Revisión'] };
+                : estado || { $nin: estadosFueraBandejaActiva };
         }
 
         if (prioridad) {
