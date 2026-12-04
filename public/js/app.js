@@ -4948,9 +4948,71 @@ function mostrarVista(vista) {
 }
 
 // ==========================================
-// CARGAR HISTORIAL DE ÓRDENES
+// PAGINACIÓN DE LISTADOS
 // ==========================================
 
+function mostrarPaginacion(contenedor, { pagina, totalPaginas }, cargarPagina) {
+    if (!contenedor) return;
+
+    const conservarFoco = contenedor.contains(document.activeElement);
+    contenedor.replaceChildren();
+    if (totalPaginas <= 1) return;
+
+    contenedor.setAttribute('role', 'navigation');
+    contenedor.setAttribute('aria-label', 'Paginación');
+    let botonActual;
+
+    function agregarBoton(destino, texto, etiqueta, deshabilitado = false) {
+        const boton = document.createElement('button');
+        boton.type = 'button';
+        boton.className = 'pagination-button';
+        boton.textContent = texto;
+        boton.setAttribute('aria-label', etiqueta);
+        boton.title = etiqueta;
+        boton.disabled = deshabilitado;
+        boton.addEventListener('click', () => cargarPagina(destino));
+        contenedor.appendChild(boton);
+        return boton;
+    }
+
+    function agregarPagina(numero) {
+        const boton = agregarBoton(numero, numero, `Página ${numero}`);
+        if (numero === pagina) {
+            boton.classList.add('active');
+            boton.setAttribute('aria-current', 'page');
+            botonActual = boton;
+        }
+    }
+
+    agregarBoton(pagina - 1, '‹', 'Página anterior', pagina === 1);
+    agregarPagina(1);
+
+    const inicio = Math.min(Math.max(2, pagina - 1), Math.max(2, totalPaginas - 3));
+    const fin = Math.min(inicio + 2, totalPaginas - 1);
+    const paginas = [];
+    for (let numero = inicio; numero <= fin; numero++) paginas.push(numero);
+    paginas.push(totalPaginas);
+    let anterior = 1;
+
+    for (const numero of paginas) {
+        if (numero - anterior === 2) {
+            agregarPagina(anterior + 1);
+        } else if (numero - anterior > 2) {
+            const separador = document.createElement('span');
+            separador.className = 'pagination-ellipsis';
+            separador.textContent = '…';
+            separador.setAttribute('aria-hidden', 'true');
+            contenedor.appendChild(separador);
+        }
+        agregarPagina(numero);
+        anterior = numero;
+    }
+
+    agregarBoton(pagina + 1, '›', 'Página siguiente', pagina === totalPaginas);
+    if (conservarFoco) botonActual?.focus();
+}
+
+// Cargar historial de órdenes de trabajo.
 async function cargarOrdenesHistorial(pagina = 1) {
 
     const tabla =
@@ -5107,42 +5169,7 @@ async function cargarOrdenesHistorial(pagina = 1) {
         });
 
 
-        // ==========================================
-        // PAGINACIÓN
-        // ==========================================
-
-        if (paginacion) {
-
-            paginacion.innerHTML = '';
-
-            for (
-                let i = 1;
-                i <= datos.totalPaginas;
-                i++
-            ) {
-
-                const boton =
-                    document.createElement('button');
-
-                boton.textContent = i;
-
-                boton.className =
-                    'pagination-button';
-
-                if (i === datos.pagina) {
-                    boton.classList.add('active');
-                }
-
-                boton.addEventListener(
-                    'click',
-                    () => {
-                        cargarOrdenesHistorial(i);
-                    }
-                );
-
-                paginacion.appendChild(boton);
-            }
-        }
+        mostrarPaginacion(paginacion, datos, cargarOrdenesHistorial);
 
     } catch (error) {
 
@@ -5390,101 +5417,7 @@ async function cargarCotizaciones(pagina = 1) {
 
         });
 
-        // ========================================
-        // PAGINACIÓN
-        // ========================================
-
-        paginacion.innerHTML = '';
-
-        const paginaActual =
-            datos.pagina;
-
-        const totalPaginas =
-            datos.totalPaginas;
-
-        if (totalPaginas <= 1) {
-            return;
-        }
-
-        const botonAnterior =
-            document.createElement('button');
-
-        botonAnterior.textContent = '‹ Anterior';
-        botonAnterior.className = 'secondary-button';
-
-        botonAnterior.disabled =
-            paginaActual === 1;
-
-        botonAnterior.addEventListener(
-            'click',
-            () => {
-
-                cargarCotizaciones(
-                    paginaActual - 1
-                );
-
-            }
-        );
-
-        paginacion.appendChild(
-            botonAnterior
-        );
-
-        for (
-            let numero = 1;
-            numero <= totalPaginas;
-            numero++
-        ) {
-
-            const botonPagina =
-                document.createElement('button');
-
-            botonPagina.textContent =
-                numero;
-
-            botonPagina.className =
-                numero === paginaActual
-                    ? 'primary-button'
-                    : 'secondary-button';
-
-            botonPagina.addEventListener(
-                'click',
-                () => {
-
-                    cargarCotizaciones(numero);
-
-                }
-            );
-
-            paginacion.appendChild(
-                botonPagina
-            );
-
-        }
-
-        const botonSiguiente =
-            document.createElement('button');
-
-        botonSiguiente.textContent = 'Siguiente ›';
-        botonSiguiente.className = 'secondary-button';
-
-        botonSiguiente.disabled =
-            paginaActual === totalPaginas;
-
-        botonSiguiente.addEventListener(
-            'click',
-            () => {
-
-                cargarCotizaciones(
-                    paginaActual + 1
-                );
-
-            }
-        );
-
-        paginacion.appendChild(
-            botonSiguiente
-        );
+        mostrarPaginacion(paginacion, datos, cargarCotizaciones);
 
     } catch (error) {
 
@@ -5586,105 +5519,7 @@ async function cargarCotizaciones(pagina = 1) {
 
          });
 
-         // ========================================
-         // PAGINACIÓN
-         // ========================================
-
-         if (!paginacion) {
-             return;
-         }
-
-         paginacion.innerHTML = '';
-
-         const paginaActual =
-             datos.pagina;
-
-         const totalPaginas =
-             datos.totalPaginas;
-
-         if (totalPaginas <= 1) {
-             return;
-         }
-
-         const botonAnterior =
-             document.createElement('button');
-
-         botonAnterior.textContent =
-             '‹ Anterior';
-
-         botonAnterior.className =
-             'secondary-button';
-
-         botonAnterior.disabled =
-             paginaActual === 1;
-
-         botonAnterior.addEventListener(
-             'click',
-             () => {
-                 cargarClientes(
-                     paginaActual - 1
-                 );
-             }
-         );
-
-         paginacion.appendChild(
-             botonAnterior
-         );
-
-         for (
-             let numero = 1;
-             numero <= totalPaginas;
-             numero++
-         ) {
-
-             const botonPagina =
-                 document.createElement('button');
-
-             botonPagina.textContent =
-                 numero;
-
-             botonPagina.className =
-                 numero === paginaActual
-                     ? 'primary-button'
-                     : 'secondary-button';
-
-             botonPagina.addEventListener(
-                 'click',
-                 () => {
-                     cargarClientes(numero);
-                 }
-             );
-
-             paginacion.appendChild(
-                 botonPagina
-             );
-
-         }
-
-         const botonSiguiente =
-             document.createElement('button');
-
-         botonSiguiente.textContent =
-             'Siguiente ›';
-
-         botonSiguiente.className =
-             'secondary-button';
-
-         botonSiguiente.disabled =
-             paginaActual === totalPaginas;
-
-         botonSiguiente.addEventListener(
-             'click',
-             () => {
-                 cargarClientes(
-                     paginaActual + 1
-                 );
-             }
-         );
-
-         paginacion.appendChild(
-             botonSiguiente
-         );
+         mostrarPaginacion(paginacion, datos, cargarClientes);
 
      } catch (error) {
 
@@ -6056,105 +5891,7 @@ async function cargarOrdenes(pagina = 1) {
 
         });
 
-        // ========================================
-        // PAGINACIÓN
-        // ========================================
-
-        if (!paginacion) {
-            return;
-        }
-
-        paginacion.innerHTML = '';
-
-        const paginaActual =
-            datos.pagina;
-
-        const totalPaginas =
-            datos.totalPaginas;
-
-        if (totalPaginas <= 1) {
-            return;
-        }
-
-        const botonAnterior =
-            document.createElement('button');
-
-        botonAnterior.textContent =
-            '‹ Anterior';
-
-        botonAnterior.className =
-            'secondary-button';
-
-        botonAnterior.disabled =
-            paginaActual === 1;
-
-        botonAnterior.addEventListener(
-            'click',
-            () => {
-                cargarOrdenes(
-                    paginaActual - 1
-                );
-            }
-        );
-
-        paginacion.appendChild(
-            botonAnterior
-        );
-
-        for (
-            let numero = 1;
-            numero <= totalPaginas;
-            numero++
-        ) {
-
-            const botonPagina =
-                document.createElement('button');
-
-            botonPagina.textContent =
-                numero;
-
-            botonPagina.className =
-                numero === paginaActual
-                    ? 'primary-button'
-                    : 'secondary-button';
-
-            botonPagina.addEventListener(
-                'click',
-                () => {
-                    cargarOrdenes(numero);
-                }
-            );
-
-            paginacion.appendChild(
-                botonPagina
-            );
-
-        }
-
-        const botonSiguiente =
-            document.createElement('button');
-
-        botonSiguiente.textContent =
-            'Siguiente ›';
-
-        botonSiguiente.className =
-            'secondary-button';
-
-        botonSiguiente.disabled =
-            paginaActual === totalPaginas;
-
-        botonSiguiente.addEventListener(
-            'click',
-            () => {
-                cargarOrdenes(
-                    paginaActual + 1
-                );
-            }
-        );
-
-        paginacion.appendChild(
-            botonSiguiente
-        );
+        mostrarPaginacion(paginacion, datos, cargarOrdenes);
 
     } catch (error) {
 
@@ -6320,105 +6057,7 @@ async function cargarOrdenesRevision(pagina = 1) {
 
         });
 
-        // ========================================
-        // PAGINACIÓN
-        // ========================================
-
-        if (!paginacion) {
-            return;
-        }
-
-        paginacion.innerHTML = '';
-
-        const paginaActual =
-            datos.pagina;
-
-        const totalPaginas =
-            datos.totalPaginas;
-
-        if (totalPaginas <= 1) {
-            return;
-        }
-
-        const botonAnterior =
-            document.createElement('button');
-
-        botonAnterior.textContent =
-            '‹ Anterior';
-
-        botonAnterior.className =
-            'secondary-button';
-
-        botonAnterior.disabled =
-            paginaActual === 1;
-
-        botonAnterior.addEventListener(
-            'click',
-            () => {
-                cargarOrdenesRevision(
-                    paginaActual - 1
-                );
-            }
-        );
-
-        paginacion.appendChild(
-            botonAnterior
-        );
-
-        for (
-            let numero = 1;
-            numero <= totalPaginas;
-            numero++
-        ) {
-
-            const botonPagina =
-                document.createElement('button');
-
-            botonPagina.textContent =
-                numero;
-
-            botonPagina.className =
-                numero === paginaActual
-                    ? 'primary-button'
-                    : 'secondary-button';
-
-            botonPagina.addEventListener(
-                'click',
-                () => {
-                    cargarOrdenesRevision(numero);
-                }
-            );
-
-            paginacion.appendChild(
-                botonPagina
-            );
-
-        }
-
-        const botonSiguiente =
-            document.createElement('button');
-
-        botonSiguiente.textContent =
-            'Siguiente ›';
-
-        botonSiguiente.className =
-            'secondary-button';
-
-        botonSiguiente.disabled =
-            paginaActual === totalPaginas;
-
-        botonSiguiente.addEventListener(
-            'click',
-            () => {
-                cargarOrdenesRevision(
-                    paginaActual + 1
-                );
-            }
-        );
-
-        paginacion.appendChild(
-            botonSiguiente
-        );
+        mostrarPaginacion(paginacion, datos, cargarOrdenesRevision);
 
     } catch (error) {
 
