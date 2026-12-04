@@ -773,6 +773,10 @@ tbody tr:hover {
     cursor: not-allowed;
 }
 
+.pagination:empty {
+    display: none;
+}
+
 .menu-group {
     width: 100%;
 }
@@ -917,11 +921,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid #64b8cb; outline-offs
 .secondary-button, .btn-secondary { background: #fff; border: 1px solid #ced8e2; color: #354b61; }
 .secondary-button:hover, .btn-secondary:hover { background: #f0f5f8; border-color: #aabcc9; }
 
-/* Botones de páginas en el historial de órdenes. */
-.pagination-button { min-width: 36px; min-height: 36px; padding: 8px 14px; border: 1px solid #ced8e2; border-radius: 5px; background: #fff; color: #354b61; font-size: 13px; font-weight: 600; line-height: 1.4; cursor: pointer; }
-.pagination-button:hover { background: #f0f5f8; border-color: #aabcc9; }
+.pagination-button { min-width: 36px; min-height: 36px; padding: 8px 10px; border: 1px solid #ced8e2; border-radius: 5px; background: #fff; color: #354b61; font-size: 13px; font-weight: 600; line-height: 1.4; cursor: pointer; }
+.pagination-button:not(.active):not(:disabled):hover { background: #f0f5f8; border-color: #aabcc9; }
 .pagination-button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .pagination-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pagination-ellipsis { min-width: 14px; text-align: center; }
 .danger-button { background: #fff4f3; border: 1px solid #efc8c5; color: #ab3430; }
 .danger-button:hover { background: #ffe8e6; }
 button:disabled { opacity: .5; cursor: not-allowed; }
