@@ -6,7 +6,7 @@ Detectar degradación en cotizaciones y órdenes de trabajo, asignar atención y
 
 Servidor Node y máquina local de la imprenta, APIs del flujo operativo e integridad de OT en MongoDB.
 
-El servidor captura solicitudes y muestrea recursos mientras está encendido. La evaluación de eventos ocurre al abrir o actualizar Gestión de procesos; no existe evaluación de alertas en segundo plano ni envío externo de notificaciones.
+El servidor captura solicitudes y muestrea recursos mientras está encendido. Evalúa los eventos al consultar Gestión de procesos y también periódicamente si se configura un intervalo. El envío de alertas por correo requiere habilitar SMTP y configurar destinatarios.
 
 ## Responsables y revisión del turno
 

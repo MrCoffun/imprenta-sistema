@@ -170,7 +170,7 @@ const PLAN_OPERATIVO = {
     version: '1.0',
     objetivo: 'Detectar degradación en cotizaciones y órdenes de trabajo, asignar atención y dejar evidencia de la recuperación durante la operación.',
     alcance: 'Servidor Node y máquina local de la imprenta, APIs del flujo operativo e integridad de OT en MongoDB.',
-    cobertura: 'El servidor captura solicitudes y muestrea recursos mientras está encendido. La evaluación de eventos ocurre al abrir o actualizar Gestión de procesos; no existe evaluación de alertas en segundo plano ni envío externo de notificaciones.',
+    cobertura: 'El servidor captura solicitudes y muestrea recursos mientras está encendido. Evalúa los eventos al consultar Gestión de procesos y también periódicamente si se configura un intervalo. El envío de alertas por correo requiere habilitar SMTP y configurar destinatarios.',
     revisionOperativa: 'El administrador revisa el panel al iniciar y cerrar el turno, cada 5 minutos durante la operación y después de una alerta, un cambio o una prueba de capacidad.',
     asignacionTurno: 'Al iniciar el turno, registrar en una evidencia Preparar la persona titular y suplente del rol administrador, y el contacto de soporte técnico designado.',
     responsables: [

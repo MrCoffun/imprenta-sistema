@@ -190,7 +190,8 @@ Se envía un correo cuando, al calcular métricas, hay **APIs ≥ 2 s** o **fall
 
 Variables en `.env` (ver `.env.example`):
 
-- `MONITOREO_ALERTAS_EMAIL` — destinatarios (coma o punto y coma). Configurado: `nicolvillafuerte227@gmail.com`.
+- `MONITOREO_EMAIL_ENABLED=true` — habilita el envío operativo.
+- `MONITOREO_ALERTAS_EMAIL` — destinatarios separados por comas o punto y coma.
 - `MONITOREO_SMTP_HOST`, `MONITOREO_SMTP_PORT`, `MONITOREO_SMTP_USER`, `MONITOREO_SMTP_PASS`, `MONITOREO_SMTP_FROM`
 - `MONITOREO_EMAIL_INTERVAL_MS` — ej. `300000` (cada 5 min) o `0` para solo al abrir el panel
 - `MONITOREO_EMAIL_MIN_INTERVAL_MS` — anti-spam entre correos iguales (default 15 min)
