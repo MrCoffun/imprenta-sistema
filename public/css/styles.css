@@ -955,7 +955,7 @@ textarea { min-height: 100px; resize: vertical; }
 .filter-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 200px; }
 .table-container { border: 1px solid var(--line); border-radius: 6px; }
 
-.bandeja-cotizaciones { container-type: inline-size; }
+.bandeja-listado { container-type: inline-size; }
 .bandeja-controles, .bandeja-busqueda, .bandeja-paginas {
     display: flex;
     align-items: center;
@@ -968,20 +968,20 @@ textarea { min-height: 100px; resize: vertical; }
 .bandeja-paginas { justify-content: flex-end; min-width: 0; }
 .bandeja-paginas .pagination { margin: 0; }
 .bandeja-conteo { color: var(--muted); font-size: 13px; margin: 0; }
-.bandeja-cotizaciones :is(th, td) { padding: 9px 11px; }
-.bandeja-cotizaciones td:first-child { font-weight: 600; overflow-wrap: anywhere; }
+.bandeja-listado :is(th, td) { padding: 9px 11px; }
+.bandeja-listado td:first-child { font-weight: 600; overflow-wrap: anywhere; }
 .bandeja-accion button { white-space: nowrap; }
 
 @container (max-width: 710px) {
-    .bandeja-cotizaciones :is(table, tbody) { display: block; }
-    .bandeja-cotizaciones thead {
+    .bandeja-listado :is(table, tbody) { display: block; }
+    .bandeja-listado thead {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
     }
-    .bandeja-cotizaciones tbody tr {
+    .bandeja-listado tbody tr {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         align-items: start;
@@ -989,22 +989,22 @@ textarea { min-height: 100px; resize: vertical; }
         padding: 10px 12px;
         border-bottom: 1px solid var(--line);
     }
-    .bandeja-cotizaciones tbody tr:last-child { border-bottom: 0; }
-    .bandeja-cotizaciones td { padding: 0; border: 0; overflow-wrap: anywhere; }
-    .bandeja-cotizaciones td[data-etiqueta]::before {
+    .bandeja-listado tbody tr:last-child { border-bottom: 0; }
+    .bandeja-listado td { padding: 0; border: 0; overflow-wrap: anywhere; }
+    .bandeja-listado td[data-etiqueta]::before {
         content: attr(data-etiqueta);
         display: block;
         color: var(--muted);
         font-size: 11px;
         font-weight: 600;
     }
-    .bandeja-cotizaciones td[colspan] { grid-column: 1 / -1; }
-    .bandeja-cotizaciones td.bandeja-accion { grid-area: 1 / 3; justify-self: end; }
+    .bandeja-listado td[colspan] { grid-column: 1 / -1; }
+    .bandeja-listado td.bandeja-accion { grid-area: 1 / 3; justify-self: end; }
 }
 
 @container (max-width: 425px) {
-    .bandeja-cotizaciones tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .bandeja-cotizaciones td.bandeja-accion { grid-column: 2; }
+    .bandeja-listado tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bandeja-listado td.bandeja-accion { grid-column: 2; }
     .bandeja-paginas { justify-content: flex-start; }
     .bandeja-paginas .pagination-button { min-width: 31px; padding-inline: 6px; }
 }

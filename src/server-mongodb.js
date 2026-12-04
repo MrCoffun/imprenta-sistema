@@ -1148,17 +1148,21 @@ const escaparRegex = valor => valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function listarBandejaCotizaciones(etapas, consulta) {
     // Los consumidores que no solicitan paginación conservan la respuesta en arreglo.
     if (consulta.pagina === undefined) return Cotizacion.aggregate(etapas);
+    const { registros, ...paginacion } = await paginarBandeja(Cotizacion, etapas, consulta, 'codigo_cotizacion');
+    return { cotizaciones: registros, ...paginacion };
+}
 
+async function paginarBandeja(modelo, etapas, consulta, campoCodigo) {
     const porPagina = 10;
     const numero = Number(consulta.pagina);
     const paginaSolicitada = Number.isSafeInteger(numero) && numero > 0 && numero <= Number.MAX_SAFE_INTEGER / porPagina
         ? numero : 1;
     const codigo = typeof consulta.codigo === 'string' ? consulta.codigo.trim().slice(0, 64) : '';
     const pipeline = codigo
-        ? [{ $match: { codigo_cotizacion: { $regex: escaparRegex(codigo), $options: 'i' } } }, ...etapas]
+        ? [{ $match: { [campoCodigo]: { $regex: escaparRegex(codigo), $options: 'i' } } }, ...etapas]
         : etapas;
     const offset = (paginaSolicitada - 1) * porPagina;
-    const [resultado] = await Cotizacion.aggregate([
+    const [resultado] = await modelo.aggregate([
         ...pipeline,
         { $facet: { registros: [{ $skip: offset }, { $limit: porPagina }], totales: [{ $count: 'cantidad' }] } }
     ]);
@@ -1166,10 +1170,10 @@ async function listarBandejaCotizaciones(etapas, consulta) {
     const totalRegistros = resultado?.totales[0]?.cantidad ?? 0;
     const totalPaginas = Math.max(1, Math.ceil(totalRegistros / porPagina));
     const pagina = Math.min(paginaSolicitada, totalPaginas);
-    const cotizaciones = totalRegistros && pagina !== paginaSolicitada
-        ? await Cotizacion.aggregate([...pipeline, { $skip: (pagina - 1) * porPagina }, { $limit: porPagina }])
+    const registros = totalRegistros && pagina !== paginaSolicitada
+        ? await modelo.aggregate([...pipeline, { $skip: (pagina - 1) * porPagina }, { $limit: porPagina }])
         : resultado?.registros ?? [];
-    return { cotizaciones, pagina, porPagina, totalRegistros, totalPaginas };
+    return { registros, pagina, porPagina, totalRegistros, totalPaginas };
 }
 
 /*
@@ -2475,81 +2479,66 @@ app.post('/api/cotizaciones',
 // ==========================================
 
 
+async function listarHistorialOperativo(usuario, consulta, trabajo) {
+    const etapas = [{ $match: { estado: { $in: estadosHistorialOT } } }];
+    const administrador = esSuperadmin(usuario.rol);
+    // La bandeja paginada del administrador muestra solo órdenes con registros de esa etapa.
+    // Las solicitudes sin página conservan el historial anterior para integraciones y pruebas.
+    if (!administrador || consulta.pagina !== undefined) {
+        const evidencia = administrador ? trabajo : LogOT;
+        const filtroParticipacion = administrador ? [] : [{ $match: { id_usuario: usuario.id } }];
+        etapas.push(
+            {
+                $lookup: {
+                    from: evidencia.collection.name,
+                    localField: 'id_ot',
+                    foreignField: 'id_ot',
+                    pipeline: [...filtroParticipacion, { $limit: 1 }, { $project: { _id: 1 } }],
+                    as: 'participacion'
+                }
+            },
+            { $match: { 'participacion.0': { $exists: true } } }
+        );
+    }
+    etapas.push(
+        {
+            $lookup: {
+                from: Cotizacion.collection.name,
+                localField: 'id_cotizacion',
+                foreignField: 'id_cotizacion',
+                as: 'cotizacion'
+            }
+        },
+        { $unwind: '$cotizacion' },
+        { $sort: { fecha_actualizacion: -1, id_ot: -1 } },
+        {
+            $project: {
+                _id: 0, id_ot: 1, codigo_ot: 1, id_cotizacion: 1,
+                codigo_cotizacion: '$cotizacion.codigo_cotizacion',
+                fecha_requerida: 1, hora_requerida: 1, fecha_actualizacion: 1
+            }
+        }
+    );
+
+    if (consulta.pagina === undefined) return { ordenes: await OrdenTrabajo.aggregate(etapas) };
+    const { registros, ...paginacion } = await paginarBandeja(OrdenTrabajo, etapas, consulta, 'codigo_ot');
+    return { ordenes: registros, ...paginacion };
+}
+
+function atenderHistorialOperativo(modeloTrabajo, perfil) {
+    return async (req, res) => {
+        try {
+            res.json(await listarHistorialOperativo(req.session.user, req.query, modeloTrabajo()));
+        } catch (error) {
+            console.error('Error obteniendo el historial del ' + perfil + ':', error);
+            res.status(500).json({ error: 'Error interno al obtener historial del ' + perfil });
+        }
+    };
+}
+
 app.get('/api/ordenes-trabajo/historial-disenador',
     permitirRoles('diseñador'),
-    async (req, res) => {
-        try {
-            const idUsuario = req.session.user.id;
-            const rolUsuario = req.session.user.rol.toLowerCase();
-            const etapas = [
-                {
-                    $match: {
-                        estado: { $in: estadosHistorialOT }
-                    }
-                },
-                {
-                    $lookup: {
-                        from: LogOT.collection.name,
-                        localField: 'id_ot',
-                        foreignField: 'id_ot',
-                        as: 'logs'
-                    }
-                }
-            ];
-            if (!esSuperadmin(rolUsuario)) {
-                etapas.push({
-                    $match: {
-                        'logs.id_usuario': idUsuario
-                    }
-                });
-            }
-
-            const ordenes = await OrdenTrabajo.aggregate([
-                ...etapas,
-                {
-                    $lookup: {
-                        from: Cotizacion.collection.name,
-                        localField: 'id_cotizacion',
-                        foreignField: 'id_cotizacion',
-                        as: 'cotizacion'
-                    }
-                },
-                {
-                    $unwind: '$cotizacion'
-                },
-                {
-                    $sort: {
-                        fecha_actualizacion: -1,
-                        id_ot: -1
-                    }
-                },
-                {
-                    $project: {
-                        _id: 0,
-                        id_ot: 1,
-                        codigo_ot: 1,
-                        id_cotizacion: 1,
-                        codigo_cotizacion: '$cotizacion.codigo_cotizacion',
-                        fecha_requerida: 1,
-                        hora_requerida: 1,
-                        fecha_actualizacion: 1
-                    }
-                }
-            ]);
-
-            res.json({ ordenes });
-
-        } catch (error) {
-            console.error(
-                '❌ Error obteniendo historial del diseñador:',
-                error
-            );
-
-            res.status(500).json({
-                error: 'Error interno al obtener historial del diseñador'
-            });
-        }
-    }
+    atenderHistorialOperativo(() => Diseno, 'diseñador')
 );
 
 
@@ -2689,79 +2678,7 @@ app.get('/api/cotizaciones/historial/rechazadas',
 
 app.get('/api/ordenes-trabajo/historial-maquinista',
     permitirRoles('maquinista'),
-    async (req, res) => {
-        try {
-            const idUsuario = req.session.user.id;
-            const rolUsuario = req.session.user.rol.toLowerCase();
-            const etapas = [
-                {
-                    $match: {
-                        estado: { $in: estadosHistorialOT }
-                    }
-                },
-                {
-                    $lookup: {
-                        from: LogOT.collection.name,
-                        localField: 'id_ot',
-                        foreignField: 'id_ot',
-                        as: 'logs'
-                    }
-                }
-            ];
-            if (!esSuperadmin(rolUsuario)) {
-                etapas.push({
-                    $match: {
-                        'logs.id_usuario': idUsuario
-                    }
-                });
-            }
-
-            const ordenes = await OrdenTrabajo.aggregate([
-                ...etapas,
-                {
-                    $lookup: {
-                        from: Cotizacion.collection.name,
-                        localField: 'id_cotizacion',
-                        foreignField: 'id_cotizacion',
-                        as: 'cotizacion'
-                    }
-                },
-                {
-                    $unwind: '$cotizacion'
-                },
-                {
-                    $sort: {
-                        fecha_actualizacion: -1,
-                        id_ot: -1
-                    }
-                },
-                {
-                    $project: {
-                        _id: 0,
-                        id_ot: 1,
-                        codigo_ot: 1,
-                        id_cotizacion: 1,
-                        codigo_cotizacion: '$cotizacion.codigo_cotizacion',
-                        fecha_requerida: 1,
-                        hora_requerida: 1,
-                        fecha_actualizacion: 1
-                    }
-                }
-            ]);
-
-            res.json({ ordenes });
-
-        } catch (error) {
-            console.error(
-                '❌ Error obteniendo historial del maquinista:',
-                error
-            );
-
-            res.status(500).json({
-                error: 'Error interno al obtener historial del maquinista'
-            });
-        }
-    }
+    atenderHistorialOperativo(() => Impresion, 'maquinista')
 );
 
 

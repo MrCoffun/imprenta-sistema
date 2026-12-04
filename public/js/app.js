@@ -4399,36 +4399,14 @@ function mostrarVista(vista) {
 
     }
 
-    if (vista === 'ordenes-historial-disenador') {
-
-    vistaHistorialDisenador?.classList.remove(
-        'view-hidden'
-    );
-
-    pageTitle.textContent =
-        'Historial de mis trabajos';
-
-    pageDescription.textContent =
-        'Órdenes de trabajo finalizadas y entregadas en las que has participado';
-
-    cargarHistorialDisenador();
-
-    }
-
-    if (vista ==='ordenes-historial-maquinista') {
-
-        vistaHistorialMaquinista?.classList.remove(
-            'view-hidden'
-        );
-
-        pageTitle.textContent =
-            'Historial de mis trabajos';
-
-        pageDescription.textContent =
-            'Órdenes de trabajo finalizadas y entregadas en las que has participado';
-
-        cargarHistorialMaquinista();
-
+    const historialOperativo = historialesOperativos[vista];
+    if (historialOperativo) {
+        historialOperativo.panel.classList.remove('view-hidden');
+        pageTitle.textContent = historialOperativo.titulo;
+        pageDescription.textContent = esAdministradorSesion()
+            ? 'Órdenes finalizadas o entregadas con registros de ' + historialOperativo.actividad
+            : 'Órdenes finalizadas o entregadas en las que participaste';
+        cargarBandeja(historialOperativo);
     }
 
     if (vista === 'cotizar-mano-obra') {
@@ -4520,228 +4498,6 @@ function mostrarVista(vista) {
 
 
 }
-    async function cargarHistorialDisenador() {
-
-    const tabla =
-        document.getElementById(
-            'tablaOTHistorialDisenador'
-        );
-
-    if (!tabla) {
-        return;
-    }
-
-    tabla.innerHTML = `
-        <tr>
-            <td colspan="5">
-                Cargando historial...
-            </td>
-        </tr>
-    `;
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/ordenes-trabajo/historial-disenador'
-            );
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-
-            throw new Error(
-                datos.error ||
-                'Error al obtener historial'
-            );
-
-        }
-
-        const ordenes =
-            datos.ordenes || [];
-
-        tabla.innerHTML = '';
-
-        if (ordenes.length === 0) {
-
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="5">
-                        No tienes trabajos finalizados o entregados registrados.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        ordenes.forEach(ot => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>
-                    <strong>
-                        ${ot.codigo_ot}
-                    </strong>
-                </td>
-
-                <td>
-                    ${ot.codigo_cotizacion}
-                </td>
-
-                <td>
-                    ${ot.fecha_requerida}
-                </td>
-
-                <td>
-                    ${ot.hora_requerida}
-                </td>
-
-                <td>
-                    <button
-                        type="button"
-                        class="secondary-button"
-                        onclick="verOT(${ot.id_ot})">
-                        Ver OT
-                    </button>
-                </td>
-            `;
-
-            tabla.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            'Error cargando historial del diseñador:',
-            error
-        );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5">
-                    Error al cargar el historial.
-                </td>
-            </tr>
-        `;
-
-    }
-}
-
-    async function cargarHistorialMaquinista() {
-
-    const tabla =
-        document.getElementById(
-            'tablaOTHistorialMaquinista'
-        );
-
-    if (!tabla) {
-        return;
-    }
-
-    tabla.innerHTML = `
-        <tr>
-            <td colspan="5">
-                Cargando historial...
-            </td>
-        </tr>
-    `;
-
-    try {
-
-        const respuesta =
-            await fetchSeguro(
-                '/api/ordenes-trabajo/historial-maquinista'
-            );
-
-        const datos =
-            await respuesta.json();
-
-        if (!respuesta.ok) {
-            throw new Error(
-                datos.error ||
-                'Error al obtener historial'
-            );
-        }
-
-        const ordenes =
-            datos.ordenes || [];
-
-        tabla.innerHTML = '';
-
-        if (ordenes.length === 0) {
-
-            tabla.innerHTML = `
-                <tr>
-                    <td colspan="5">
-                        No tienes trabajos finalizados o entregados registrados.
-                    </td>
-                </tr>
-            `;
-
-            return;
-        }
-
-        ordenes.forEach(ot => {
-
-            const fila =
-                document.createElement('tr');
-
-            fila.innerHTML = `
-                <td>
-                    <strong>
-                        ${ot.codigo_ot}
-                    </strong>
-                </td>
-
-                <td>
-                    ${ot.codigo_cotizacion}
-                </td>
-
-                <td>
-                    ${ot.fecha_requerida}
-                </td>
-
-                <td>
-                    ${ot.hora_requerida}
-                </td>
-
-                <td>
-                    <button
-                        type="button"
-                        class="secondary-button"
-                        onclick="verOT(${ot.id_ot})">
-                        Ver OT
-                    </button>
-                </td>
-            `;
-
-            tabla.appendChild(fila);
-
-        });
-
-    } catch (error) {
-
-        console.error(
-            'Error cargando historial del maquinista:',
-            error
-        );
-
-        tabla.innerHTML = `
-            <tr>
-                <td colspan="5">
-                    Error al cargar el historial.
-                </td>
-            </tr>
-        `;
-
-    }
-}
-
 // ==========================================
 // PAGINACIÓN DE LISTADOS
 // ==========================================
@@ -7915,6 +7671,26 @@ window.volverOrdenes = function() {
     mostrarVista(vistaAnteriorOT);
 };
 
+const historialOT = {
+    recurso: 'ordenes-trabajo', campoRegistros: 'ordenes', campoId: 'id_ot',
+    etiquetaCodigo: 'Código de OT', nombreRegistros: 'órdenes',
+    celdas: ot => [ot.codigo_ot, ot.codigo_cotizacion, fechaRequeridaEnBandeja(ot)],
+    accion: 'Ver OT', abrir: verOT
+};
+
+const historialesOperativos = {
+    'ordenes-historial-disenador': {
+        ...historialOT, panel: vistaHistorialDisenador,
+        cuerpo: 'tablaOTHistorialDisenador', ruta: 'historial-disenador',
+        titulo: 'Historial de diseño', actividad: 'diseño'
+    },
+    'ordenes-historial-maquinista': {
+        ...historialOT, panel: vistaHistorialMaquinista,
+        cuerpo: 'tablaOTHistorialMaquinista', ruta: 'historial-maquinista',
+        titulo: 'Historial de impresión', actividad: 'impresión'
+    }
+};
+
 const bandejasCotizaciones = {
     diseno: {
         cuerpo: 'tablaCotizacionesDiseno', ruta: 'diseno-pendientes',
@@ -7960,7 +7736,7 @@ function fechaRequeridaEnBandeja(cotizacion) {
     return [cotizacion.fecha_requerida, cotizacion.hora_requerida].filter(Boolean).join(' ');
 }
 
-function prepararBandejaCotizaciones(bandeja) {
+function prepararBandeja(bandeja) {
     const cuerpo = document.getElementById(bandeja.cuerpo);
     const tabla = cuerpo.closest('table');
     const columnas = [...tabla.tHead.rows[0].cells].map(celda => celda.textContent.trim());
@@ -7985,10 +7761,14 @@ function prepararBandejaCotizaciones(bandeja) {
     };
     const formulario = barra.querySelector('form');
     const campoCodigo = formulario.elements.codigo;
+    if (bandeja.etiquetaCodigo) {
+        campoCodigo.setAttribute('aria-label', bandeja.etiquetaCodigo);
+        campoCodigo.placeholder = bandeja.etiquetaCodigo;
+    }
     formulario.addEventListener('submit', evento => {
         evento.preventDefault();
         bandeja.estado.codigo = campoCodigo.value.trim();
-        cargarBandejaCotizaciones(bandeja, 1);
+        cargarBandeja(bandeja, 1);
     });
     campoCodigo.addEventListener('search', () => {
         if (campoCodigo.value === '' && bandeja.estado.codigo) {
@@ -8007,32 +7787,41 @@ function mostrarMensajeBandeja(estado, mensaje) {
     celda.textContent = mensaje;
 }
 
-async function cargarBandejaCotizaciones(bandeja, pagina) {
-    if (!bandeja.estado) prepararBandejaCotizaciones(bandeja);
+function llevarAInicioBandeja(bandeja) {
+    if (bandeja.recurso === 'ordenes-trabajo' && window.matchMedia('(max-width: 550px)').matches) {
+        pageTitle.scrollIntoView({ block: 'start', behavior: 'instant' });
+    } else {
+        window.scrollTo({ top: 0 });
+    }
+}
+
+async function cargarBandeja(bandeja, pagina) {
+    if (!bandeja.estado) prepararBandeja(bandeja);
     const estado = bandeja.estado;
     const solicitud = ++estado.solicitud;
     const codigo = estado.codigo;
     const parametros = new URLSearchParams({ pagina: pagina ?? estado.pagina, codigo });
+    const recurso = bandeja.recurso ?? 'cotizaciones';
+    const nombreRegistros = bandeja.nombreRegistros ?? 'cotizaciones';
     estado.cuerpo.setAttribute('aria-busy', 'true');
-    estado.conteo.textContent = 'Cargando cotizaciones…';
-    if (estado.cuerpo.getClientRects().length) window.scrollTo({ top: 0 });
+    estado.conteo.textContent = 'Cargando ' + nombreRegistros + '…';
 
     try {
-        const respuesta = await fetchSeguro('/api/cotizaciones/' + bandeja.ruta + '?' + parametros);
+        const respuesta = await fetchSeguro('/api/' + recurso + '/' + bandeja.ruta + '?' + parametros);
         if (!respuesta.ok) throw new Error('No se pudo cargar la bandeja.');
         const datos = await respuesta.json();
         if (solicitud !== estado.solicitud) return;
         estado.pagina = datos.pagina;
-        const cotizaciones = datos.cotizaciones;
-        if (!cotizaciones.length) {
-            mostrarMensajeBandeja(estado, codigo ? 'No hay cotizaciones con ese código.' : 'No hay cotizaciones en esta bandeja.');
-            estado.conteo.textContent = '0 cotizaciones';
+        const registros = datos[bandeja.campoRegistros ?? 'cotizaciones'];
+        if (!registros.length) {
+            mostrarMensajeBandeja(estado, 'No hay ' + nombreRegistros + (codigo ? ' con ese código.' : ' en esta bandeja.'));
+            estado.conteo.textContent = '0 ' + nombreRegistros;
         } else {
             estado.cuerpo.replaceChildren();
-            for (const cotizacion of cotizaciones) {
+            for (const registro of registros) {
                 const fila = estado.cuerpo.insertRow();
                 fila.setAttribute('role', 'row');
-                const valores = bandeja.celdas(cotizacion);
+                const valores = bandeja.celdas(registro);
                 for (const [indice, valor] of valores.entries()) {
                     const celda = fila.insertCell();
                     celda.setAttribute('role', 'cell');
@@ -8048,19 +7837,20 @@ async function cargarBandejaCotizaciones(bandeja, pagina) {
                     boton.className = 'btn-primary';
                     boton.textContent = bandeja.accion;
                     boton.addEventListener('click', () => {
-                        window.scrollTo({ top: 0 });
-                        bandeja.abrir(cotizacion.id_cotizacion);
+                        llevarAInicioBandeja(bandeja);
+                        bandeja.abrir(registro[bandeja.campoId ?? 'id_cotizacion']);
                     });
                     celda.append(boton);
                 }
             }
             const desde = (datos.pagina - 1) * datos.porPagina + 1;
-            estado.conteo.textContent = desde + '–' + (desde + cotizaciones.length - 1) + ' de ' + datos.totalRegistros;
+            estado.conteo.textContent = desde + '–' + (desde + registros.length - 1) + ' de ' + datos.totalRegistros;
         }
-        mostrarPaginacion(estado.paginacion, datos, siguiente => cargarBandejaCotizaciones(bandeja, siguiente));
+        mostrarPaginacion(estado.paginacion, datos, siguiente => cargarBandeja(bandeja, siguiente));
+        if (estado.cuerpo.getClientRects().length) llevarAInicioBandeja(bandeja);
     } catch (error) {
         if (solicitud !== estado.solicitud) return;
-        mostrarMensajeBandeja(estado, 'No se pudieron cargar las cotizaciones. Intenta buscar de nuevo.');
+        mostrarMensajeBandeja(estado, 'No se pudieron cargar las ' + nombreRegistros + '. Intenta buscar de nuevo.');
         estado.conteo.textContent = '';
         console.error(error);
     } finally {
@@ -8069,7 +7859,7 @@ async function cargarBandejaCotizaciones(bandeja, pagina) {
 }
 
 function cargarCotizacionesDiseno() {
-    return cargarBandejaCotizaciones(bandejasCotizaciones.diseno);
+    return cargarBandeja(bandejasCotizaciones.diseno);
 }
 
 async function abrirCotizacionDiseno(id) {
@@ -8356,21 +8146,21 @@ async function enviarPropuestaDiseno(id) {
 }
 
 function cargarCotizacionesPendientesDisenador() {
-    return cargarBandejaCotizaciones(bandejasCotizaciones.pendientesDiseno);
+    return cargarBandeja(bandejasCotizaciones.pendientesDiseno);
 }
 
 function cargarCotizacionesPendientesAprobacion() {
-    return cargarBandejaCotizaciones(bandejasCotizaciones.aprobacion);
+    return cargarBandeja(bandejasCotizaciones.aprobacion);
 }
 
 
 function cargarHistorialAprobadas() {
-    return cargarBandejaCotizaciones(bandejasCotizaciones.aprobadas);
+    return cargarBandeja(bandejasCotizaciones.aprobadas);
 }
 
 
 function cargarHistorialRechazadas() {
-    return cargarBandejaCotizaciones(bandejasCotizaciones.rechazadas);
+    return cargarBandeja(bandejasCotizaciones.rechazadas);
 }
 
 // ==========================================

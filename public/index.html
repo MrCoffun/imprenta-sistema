@@ -444,7 +444,7 @@
             <div id="view-cotizaciones-diseno"
                 class="view-hidden">
 
-                <section class="panel bandeja-cotizaciones">
+                <section class="panel bandeja-listado">
 
                     <div class="table-container">
 
@@ -490,7 +490,7 @@
             <div id="view-cotizaciones-aprobacion"
                 class="view-hidden">
 
-                <section class="panel bandeja-cotizaciones">
+                <section class="panel bandeja-listado">
 
                     <div class="table-container">
 
@@ -536,7 +536,7 @@
                 <div id="view-historial-aprobadas"
                     class="view-hidden">
 
-                    <section class="panel bandeja-cotizaciones">
+                    <section class="panel bandeja-listado">
 
                         <div class="table-container">
 
@@ -581,7 +581,7 @@
                 <div id="view-historial-rechazadas"
                     class="view-hidden">
 
-                    <section class="panel bandeja-cotizaciones">
+                    <section class="panel bandeja-listado">
 
                         <div class="table-container">
 
@@ -2124,119 +2124,47 @@
                 <!-- =========================
                         HISTORIAL DE TRABAJOS DEL DISEÑADOR
                     ========================== -->
-                    <div id="view-ordenes-historial-disenador"
-    class="view-hidden">
-
-    <section class="panel">
-
-        <div class="panel-header">
-
-            <div>
-
-                <h3>
-                    Historial de mis trabajos
-                </h3>
-
-                <p>
-                    Órdenes de trabajo finalizadas y entregadas
-                    en las que has participado
-                </p>
-
-            </div>
-
-        </div>
-
-        <div class="table-container">
-
-            <table>
-
-                <thead>
-                    <tr>
-
-                        <th>Código OT</th>
-                        <th>Cotización</th>
-                        <th>Fecha requerida</th>
-                        <th>Hora</th>
-                        <th>Acciones</th>
-
-                    </tr>
-                </thead>
-
-                <tbody id="tablaOTHistorialDisenador">
-
-                    <tr>
-
-                        <td colspan="5">
-                            Cargando historial...
-                        </td>
-
-                    </tr>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </section>
-
+                    <div id="view-ordenes-historial-disenador" class="view-hidden">
+                        <section class="panel bandeja-listado">
+                            <div class="table-container">
+                                <table role="table">
+                                    <thead role="rowgroup">
+                                        <tr role="row">
+                                            <th scope="col">Código OT</th>
+                                            <th scope="col">Cotización</th>
+                                            <th scope="col">Entrega requerida</th>
+                                            <th scope="col">Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaOTHistorialDisenador" role="rowgroup">
+                                        <tr role="row"><td colspan="4">Cargando historial…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
                     </div>
 
                 <!-- =========================
                         HISTORIAL DE TRABAJOS DEL MAQUINISTA
                     ========================== -->
-                    <div id="view-ordenes-historial-maquinista"
-    class="view-hidden">
-
-    <section class="panel">
-
-        <div class="panel-header">
-
-            <div>
-
-                <h3>
-                    Historial de mis trabajos
-                </h3>
-
-                <p>
-                    Órdenes de trabajo finalizadas y entregadas
-                    en las que has participado
-                </p>
-
-            </div>
-
-        </div>
-
-        <div class="table-container">
-
-            <table>
-
-                <thead>
-                    <tr>
-                        <th>Código OT</th>
-                        <th>Cotización</th>
-                        <th>Fecha requerida</th>
-                        <th>Hora</th>
-                        <th>Acciones</th>
-                    </tr>
-                </thead>
-
-                <tbody id="tablaOTHistorialMaquinista">
-
-                    <tr>
-                        <td colspan="5">
-                            Cargando historial...
-                        </td>
-                    </tr>
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </section>
-
+                    <div id="view-ordenes-historial-maquinista" class="view-hidden">
+                        <section class="panel bandeja-listado">
+                            <div class="table-container">
+                                <table role="table">
+                                    <thead role="rowgroup">
+                                        <tr role="row">
+                                            <th scope="col">Código OT</th>
+                                            <th scope="col">Cotización</th>
+                                            <th scope="col">Entrega requerida</th>
+                                            <th scope="col">Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaOTHistorialMaquinista" role="rowgroup">
+                                        <tr role="row"><td colspan="4">Cargando historial…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
                     </div>
                 <!-- =========================
                         COTIZAR MANO DE OBRA
@@ -2245,7 +2173,7 @@
                     <div id="view-cotizar-mano-obra"
                         class="view-hidden">
 
-                        <section class="panel bandeja-cotizaciones">
+                        <section class="panel bandeja-listado">
 
                             <div class="table-container">
 
